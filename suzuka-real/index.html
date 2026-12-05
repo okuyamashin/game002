@@ -215,6 +215,19 @@ function corr(i,o){if(Math.abs(o)<=CW_EDGE)return edge(i,o);const sg=Math.sign(o
 function lowY(i){return Math.min(edge(i,-CW_EDGE).y,edge(i,CW_EDGE).y)-0.06*(STRIP.half-CW_EDGE)}
 function photoUV(x,z){const g=T.geo,n=2**PHOTO.z*256,lon=g.lon0+x/g.kx,lat=g.lat0-z/g.kz;
  const px=(lon+180)/360*n-PHOTO.x0*256,py=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n-PHOTO.y0*256;return[px/PHOTO.w,1-py/PHOTO.h]}
+// アスファルトの模様: 512 px 四方 = 路面の ASPH_M m 四方に繰り返す。決まった乱数で毎回同じ模様にする
+const ASPH_M=6;let asphTex=null;
+function makeAsphalt(){const n=512,cv=document.createElement('canvas');cv.width=cv.height=n;const c=cv.getContext('2d');
+ let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+ c.fillStyle='#2b2f35';c.fillRect(0,0,n,n);
+ // ゆるいむら (継ぎ目が出ないよう端をまたいで描く)
+ for(let k=0;k<90;k++){const x=rnd()*n,y=rnd()*n,r=30+rnd()*90,l=rnd()<.5?0:255,a=.012+rnd()*.02;
+  for(const dx of[-n,0,n])for(const dy of[-n,0,n]){const g=c.createRadialGradient(x+dx,y+dy,0,x+dx,y+dy,r);g.addColorStop(0,`rgba(${l},${l},${l},${a})`);g.addColorStop(1,`rgba(${l},${l},${l},0)`);
+   c.fillStyle=g;c.fillRect(x+dx-r,y+dy-r,2*r,2*r)}}
+ // 骨材の粒
+ const im=c.getImageData(0,0,n,n),d=im.data;for(let k=0;k<d.length;k+=4){const v=(rnd()-.5)*26+(rnd()<.03?(rnd()*40):0);d[k]+=v;d[k+1]+=v;d[k+2]+=v+2}
+ c.putImageData(im,0,0);
+ const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=ren.capabilities.getMaxAnisotropy();return t}
 function addPhoto(){
  if(!photoTex){photoTex=new THREE.TextureLoader().load(PHOTO.src);photoTex.anisotropy=ren.capabilities.getMaxAnisotropy()}
  // 夜の配色に合わせて暗めに。線が上に見えるよう面は少し奥へ (polygonOffset)
@@ -231,14 +244,19 @@ function addPhoto(){
  grp.add(new THREE.Mesh(gt,mat()));
  // 路面と両側: コース沿いの高解像度写真 (STRIP) を、中心線から ±half m の帯に貼る
  if(!stripTex){stripTex=new THREE.TextureLoader().load(STRIP.src);stripTex.anisotropy=ren.capabilities.getMaxAnisotropy()}
- const S=STRIP,OS=[-S.half,-12,-CW_EDGE,-W/2,-4,-2,0,2,4,W/2,CW_EDGE,12,S.half],rp=[],ru=[];
+ const S=STRIP,OS=[-S.half,-12,-CW_EDGE,-W/2,-4,-2,0,2,4,W/2,CW_EDGE,12,S.half],rp=[],ru=[],ap=[],au=[];
  const uvAt=(s,c,o)=>[(c*S.cw+(o+S.half)/S.step+.5)/S.aw,1-((s/S.step-c*S.stride)+.5)/S.ah];
  for(let i=0;i<N;i++){const j=(i+1)%N,s0=i*DS,s1=s0+DS,c=Math.floor(s0/S.step/S.stride);
   for(let q=0;q+1<OS.length;q++){const o0=OS[q],o1=OS[q+1],a=corr(i,o0),b=corr(i,o1),cc=corr(j,o0),d=corr(j,o1);
    const ua=uvAt(s0,c,o0),ub=uvAt(s0,c,o1),uc=uvAt(s1,c,o0),ud=uvAt(s1,c,o1);
-   for(const[v,u]of[[a,ua],[b,ub],[cc,uc],[b,ub],[d,ud],[cc,uc]]){rp.push(v.x,v.y,v.z);ru.push(u[0],u[1])}}}
+   // 路面 (|o|<=W/2) はアスファルトの模様、その外側だけ写真 (写真の道は OSM の中心線と数 m ずれる所があるため)
+   const road=Math.abs(o0)<=W/2&&Math.abs(o1)<=W/2,TP=ASPH_M,qa=[o0/TP,s0/TP],qb=[o1/TP,s0/TP],qc=[o0/TP,s1/TP],qd=[o1/TP,s1/TP];
+   for(const[v,u,w]of[[a,ua,qa],[b,ub,qb],[cc,uc,qc],[b,ub,qb],[d,ud,qd],[cc,uc,qc]]){if(road){ap.push(v.x,v.y,v.z);au.push(w[0],w[1])}else{rp.push(v.x,v.y,v.z);ru.push(u[0],u[1])}}}}
  const gr=new THREE.BufferGeometry();gr.setAttribute('position',new THREE.Float32BufferAttribute(rp,3));gr.setAttribute('uv',new THREE.Float32BufferAttribute(ru,2));
  const rm=new THREE.Mesh(gr,new THREE.MeshBasicMaterial({map:stripTex,color:0x8f9aa6,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));grp.add(rm);
+ if(!asphTex)asphTex=makeAsphalt();
+ const ga=new THREE.BufferGeometry();ga.setAttribute('position',new THREE.Float32BufferAttribute(ap,3));ga.setAttribute('uv',new THREE.Float32BufferAttribute(au,2));
+ grp.add(new THREE.Mesh(ga,new THREE.MeshBasicMaterial({map:asphTex,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})));
  photoObj=grp;world.add(grp);setSurf(surf)}
 function setSurf(v){surf=v;if(photoObj)photoObj.visible=v=='photo';if(terObj)terObj.visible=v!='photo';if(roadMs)roadMs.visible=v!='photo'}
 function build(){
