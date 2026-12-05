@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ワイヤーフレーム・シェイプトウィーン</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 静かな実験室。線だけが主役。
+   IDEA: 暗室で光る細い針金模型。
+   PICTURE: 画面いっぱいの回転ワイヤーフレーム。
+   COLOUR and TYPE: 墨色の地、白に近い線、淡い水色のアクセント。Zen Kaku Gothic New。
+   LAYOUT: キャンバス全面、左下に形名と辺の数、下中央に工程ドット。 */
+:root{color-scheme:dark;--bg:#0b0d10;--ink:#e8edf2;--dim:#7d8792;--acc:#8fd3ff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
+.hud{position:fixed;left:max(4vw,16px);bottom:max(4vh,16px);pointer-events:none}
+.hud h1{margin:0;font-size:clamp(28px,5vw,44px);line-height:1.05;font-weight:700}
+.hud p{margin:6px 0 0;color:var(--dim);font-size:15px}
+.hud b{color:var(--acc);font-weight:400;font-variant-numeric:tabular-nums}
+.top{position:fixed;left:max(4vw,16px);top:max(3vh,14px);color:var(--dim);font-size:14px;pointer-events:none}
+.dots{position:fixed;right:max(4vw,16px);bottom:max(4vh,16px);display:flex;gap:6px;align-items:center}
+.dots button{width:44px;height:44px;border:0;background:none;padding:0;display:grid;place-items:center;cursor:pointer}
+.dots button span{width:8px;height:8px;border-radius:50%;border:1px solid var(--dim);transition:background .3s,border-color .3s}
+.dots button.on span{background:var(--acc);border-color:var(--acc)}
+.dots button:focus-visible{outline:1px solid var(--acc);border-radius:8px}
+#pp{width:auto;padding:0 14px;color:var(--ink);font:inherit;font-size:14px;border:1px solid #2a3038;border-radius:22px;margin-right:6px}
+@media(max-width:600px){.dots{right:50%;transform:translateX(50%);bottom:12px}.hud{bottom:72px}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="回転しながら形を変えるワイヤーフレーム"></canvas>
+<div class="top">ドラッグで回転 ・ クリック/スペースで次へ</div>
+<div class="hud"><h1 id="nm">正四面体</h1><p>辺 <b id="ec">6</b> 本</p></div>
+<div class="dots" id="dots"><button id="pp">一時停止</button></div>
+<script>
+{
+const PHI=(1+Math.sqrt(5))/2, M=480;
+const norm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)};
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const dist=(a,b)=>Math.hypot(...sub(a,b));
+function edgesByMin(V){V=V.map(norm);let m=1e9;
+  for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++)m=Math.min(m,dist(V[i],V[j]));
+  const E=[];for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++)if(dist(V[i],V[j])<m*1.01)E.push([V[i],V[j]]);return E}
+const s=[1,-1];
+const tet=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]];
+const oct=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+const cube=[];for(const a of s)for(const b of s)for(const c of s)cube.push([a,b,c]);
+const ico=[];for(const a of s)for(const b of s){ico.push([0,a,b*PHI],[a,b*PHI,0],[b*PHI,0,a])}
+const dod=[...cube];for(const a of s)for(const b of s){dod.push([0,a/PHI,b*PHI],[a/PHI,b*PHI,0],[b*PHI,0,a/PHI])}
+function geo(f){ // icosahedron geodesic sphere, frequency f
+  const V=ico.map(norm),E0=edgesByMin(ico),tris=[];
+  for(let i=0;i<12;i++)for(let j=i+1;j<12;j++)for(let k=j+1;k<12;k++){
+    const d=dist(V[0],V[1])*0+dist(E0[0][0],E0[0][1])*1.01;
+    if(dist(V[i],V[j])<d&&dist(V[j],V[k])<d&&dist(V[i],V[k])<d)tris.push([V[i],V[j],V[k]])}
+  const key=p=>p.map(x=>x.toFixed(5)).join(','),seen=new Set,E=[];
+  const add=(p,q)=>{const k=[key(p),key(q)].sort().join('|');if(!seen.has(k)){seen.add(k);E.push([p,q])}};
+  for(const[A,B,C]of tris){const P=(i,j)=>norm(A.map((a,n)=>(a*(f-i-j)+B[n]*i+C[n]*j)/f));
+    for(let i=0;i<=f;i++)for(let j=0;i+j<=f;j++){
+      if(i+j<f){add(P(i,j),P(i+1,j));add(P(i,j),P(i,j+1));add(P(i+1,j),P(i,j+1))}}}
+  return E}
+const shapes=[
+  ['正四面体',edgesByMin(tet)],['正八面体',edgesByMin(oct)],['立方体',edgesByMin(cube)],
+  ['正二十面体',edgesByMin(ico)],['正十二面体',edgesByMin(dod)],
+  ['ジオデシック球 (2分割)',geo(2)],['ジオデシック球 (4分割)',geo(4)]];
+// 各形を M 本の線分に分割（辺を細切れにして本数をそろえる）
+function toSegs(E){const out=[];const n=E.length;
+  E.forEach(([a,b],i)=>{const k=Math.floor(M*(i+1)/n)-Math.floor(M*i/n);
+    for(let t=0;t<k;t++){const p=a.map((x,j)=>x+(b[j]-x)*t/k),q=a.map((x,j)=>x+(b[j]-x)*(t+1)/k);out.push([p,q,n])}});
+  return out}
+const segs=shapes.map(([,E])=>toSegs(E));
+// 遷移ごとに近い線分同士を対応づける
+function match(A,B){const used=new Uint8Array(M),res=new Array(M);
+  const mid=s=>s[0].map((x,j)=>(x+s[1][j])/2),mb=B.map(mid);
+  const order=[...A.keys()].sort(()=>Math.random()-.5);
+  for(const i of order){const ma=mid(A[i]);let bi=-1,bd=1e9;
+    for(let j=0;j<M;j++)if(!used[j]){const d=dist(ma,mb[j]);if(d<bd){bd=d;bi=j}}
+    used[bi]=1;let[p,q]=B[bi];
+    if(dist(A[i][0],q)+dist(A[i][1],p)<dist(A[i][0],p)+dist(A[i][1],q))[p,q]=[q,p];
+    res[i]=[p,q]}
+  return res}
+const N=shapes.length,trans=[];
+for(let i=0;i<N;i++)trans.push(match(segs[i],segs[(i+1)%N]));
+
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,dpr;
+function size(){dpr=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr}
+const ro=new ResizeObserver(size);ro.observe(cv);size();
+
+const HOLD=1.8,TW=2.4;
+let cur=0,phase=0,playing=true,last=performance.now(),rx=-.45,ry=0,vx=0,vy=.35,drag=null;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(reduce)vy=.08;
+const nm=document.getElementById('nm'),ec=document.getElementById('ec'),dots=document.getElementById('dots'),pp=document.getElementById('pp');
+dots.insertAdjacentHTML('beforeend',shapes.map((s,i)=>`<button data-i="${i}" aria-label="${s[0]}"><span></span></button>`).join(''));
+const dbs=[...dots.querySelectorAll('button[data-i]')];
+dbs.forEach(b=>b.onclick=()=>{cur=+b.dataset.i;phase=0});
+pp.onclick=()=>{playing=!playing;pp.textContent=playing?'一時停止':'再生'};
+const next=()=>{if(phase<HOLD)phase=HOLD};
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();next()}});
+let moved=0;
+cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];moved=0;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];moved+=Math.abs(dx)+Math.abs(dy);
+  ry+=dx*.008;rx+=dy*.008;vy=dx*.4;vx=dy*.4;drag=[e.clientX,e.clientY]});
+cv.addEventListener('pointerup',()=>{drag=null;if(moved<5)next();vx=0;if(Math.abs(vy)<.1)vy=.35*Math.sign(vy||1)});
+const ease=t=>t<.5?4*t*t*t:1-(-2*t+2)**3/2;
+
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(playing){phase+=dt;if(phase>=HOLD+TW){phase=0;cur=(cur+1)%N}}
+  if(!drag){ry+=vy*dt;rx+=vx*dt;vy+=(.35*Math.sign(vy||1)-vy)*dt*.8;vx*=.96}
+  const t=phase<HOLD?0:ease((phase-HOLD)/TW),A=segs[cur],B=trans[cur];
+  const bulge=Math.sin(Math.PI*t)*.25;
+  const nA=shapes[cur][1].length,nB=shapes[(cur+1)%N][1].length;
+  nm.textContent=t<.5?shapes[cur][0]:shapes[(cur+1)%N][0];
+  ec.textContent=Math.round(nA+(nB-nA)*t);
+  dbs.forEach((b,i)=>b.classList.toggle('on',i===(t<.5?cur:(cur+1)%N)));
+  const cx=Math.cos(rx),sx=Math.sin(rx),cy=Math.cos(ry),sy=Math.sin(ry);
+  const R=Math.min(W,H)*.34,ox=W/2,oy=H/2,cam=3.2;
+  const P=v=>{let[x,y,z]=v;const l=Math.hypot(x,y,z)||1,k=1+(1/l-1)*bulge;x*=k;y*=k;z*=k;
+    let x1=x*cy+z*sy,z1=-x*sy+z*cy,y1=y*cx-z1*sx,z2=y*sx+z1*cx;const f=cam/(cam-z2);return[ox+x1*R*f,oy-y1*R*f,z2]};
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  ctx.lineWidth=1;ctx.lineCap='round';
+  const buckets=[[],[],[],[]];
+  for(let i=0;i<M;i++){const a=A[i],b=B[i];
+    const p=a[0].map((x,j)=>x+(b[0][j]-x)*t),q=a[1].map((x,j)=>x+(b[1][j]-x)*t);
+    const pp1=P(p),pp2=P(q),z=(pp1[2]+pp2[2])/2;buckets[Math.max(0,Math.min(3,Math.floor((z+1)*2)))].push(pp1,pp2)}
+  const al=[.14,.3,.6,.95];
+  buckets.forEach((bk,i)=>{ctx.strokeStyle=`rgba(232,237,242,${al[i]})`;ctx.beginPath();
+    for(let j=0;j<bk.length;j+=2){ctx.moveTo(bk[j][0],bk[j][1]);ctx.lineTo(bk[j+1][0],bk[j+1][1])}ctx.stroke()});
+  requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

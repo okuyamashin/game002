@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>鈴鹿ワイヤーフレーム・オンボード</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 夜のサーキットを走るテレメトリー画面。静かで精密、数字は大きく。
+IDEA: レースエンジニアのピットウォール・モニター(オンボード映像+コース図+標高プロファイル)。
+PICTURE: 画面いっぱいの 1px ワイヤーフレーム鈴鹿(WebGL)。それ自体が主役。
+COLOUR and TYPE: 夜空 #04060b、線は氷白 #dff4ff、縁石と強調は鈴鹿レッド #ff3340、地面は暗い緑灰。Saira Condensed + Noto Sans JP。
+LAYOUT: 全面キャンバス。左上タイトル、右上ラップ計時、下中央スピード、左下コース図と標高、右下コントロール。600px以下は下に積む。
+*/
+:root{color-scheme:dark;--bg:#04060b;--ink:#dff4ff;--dim:#7d93a3;--red:#ff3340;--panel:rgba(6,10,18,.72);--line:rgba(160,200,230,.18)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans JP",system-ui,sans-serif;overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:fixed;pointer-events:none;z-index:2}
+.pan{background:var(--panel);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);pointer-events:auto}
+#tl{top:12px;left:14px;max-width:min(560px,62vw)}
+#tl h1{word-break:keep-all;font:700 26px/1.05 "Saira Condensed","Noto Sans JP",sans-serif;margin:0;letter-spacing:.01em;text-wrap:balance}
+#tl h1 b{color:var(--red);font-weight:700}
+#tl p{margin:4px 0 0;color:var(--dim);font-size:13px}
+#lap{top:12px;right:14px;padding:10px 14px;text-align:right;font-family:"Saira Condensed",sans-serif}
+#lap .t{font-size:34px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+#lap .s{font-size:14px;color:var(--dim);white-space:nowrap}
+#spd{left:50%;transform:translateX(-50%);bottom:18px;text-align:center;font-family:"Saira Condensed",sans-serif}
+#spd .v{font-size:64px;line-height:.9;font-weight:700;font-variant-numeric:tabular-nums;text-shadow:0 0 18px rgba(0,0,0,.9)}
+#spd .u{font-size:15px;color:var(--dim)}
+#spd .c{font:700 18px "Noto Sans JP",sans-serif;margin-top:4px;text-shadow:0 0 10px #000}
+#spd .n{font-size:13px;color:var(--dim);font-family:"Noto Sans JP",sans-serif;text-shadow:0 0 10px #000}
+#map{left:14px;bottom:14px;padding:8px;width:280px}
+#map canvas{display:block;width:100%}
+#mm{height:130px}#pf{height:54px;margin-top:4px}
+#map .lb{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-top:2px}
+#ctl{right:14px;bottom:14px;padding:10px 12px;width:300px;display:grid;gap:8px;font-size:13px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.row>span{color:var(--dim);width:5.2em;flex:none}
+.seg{display:flex;flex:1;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;background:transparent;color:var(--ink);border:0;padding:8px 4px;font:inherit;cursor:pointer;min-height:36px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--red);color:#fff;font-weight:700}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+input[type=range]{flex:1;accent-color:var(--red);min-height:30px}
+.val{width:3.6em;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#pp{background:var(--ink);color:#04060b;border:0;border-radius:8px;padding:8px 12px;font:700 14px inherit;cursor:pointer;min-height:36px}
+details{font-size:12px;color:var(--dim)}
+details summary{cursor:pointer;color:var(--ink)}
+details p{margin:6px 0 0}
+#load{position:fixed;inset:0;display:grid;place-items:center;color:var(--dim);font-size:14px;z-index:1}
+#hint{bottom:150px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--dim);display:none}
+@media(max-width:760px){#map{width:200px}#mm{height:96px}#pf{height:40px}#ctl{width:250px}#spd .v{font-size:48px}#spd{bottom:auto;top:96px}#tl h1{font-size:20px}#tl p{display:none}}
+@media(max-width:600px){
+ #ctl{left:8px;right:8px;width:auto;bottom:8px;grid-template-columns:1fr;padding:8px}
+ #map{left:auto;right:8px;top:82px;bottom:auto;width:150px;padding:6px}#mm{height:76px}#map #pf,#map .lb{display:none}
+ #spd{left:12px;transform:none;top:auto;bottom:250px;text-align:left}
+ #lap{top:8px;right:8px;padding:6px 10px}#lap .t{font-size:24px}#tl{top:10px;left:10px}
+ details{display:none}
+}
+</style>
+</head>
+<body>
+<div id="load">コースを生成しています…</div>
+<canvas id="gl"></canvas>
+<div class="hud" id="tl"><h1><b>SUZUKA</b> ワイヤーフレーム・オンボード</h1><p>鈴鹿サーキット 全長 5,807 m・高低差と路面バンク付きの近似モデル</p></div>
+<div class="hud pan" id="lap"><div class="t" id="lt">0:00.000</div><div class="s" id="ls">前周 —</div><div class="s" id="lp">理論ラップ —</div></div>
+<div class="hud" id="spd"><div class="v" id="sv">0</div><div class="u">km/h</div><div class="c" id="sc">メインストレート</div><div class="n" id="sn"></div></div>
+<div class="hud pan" id="map"><canvas id="mm"></canvas><canvas id="pf"></canvas><div class="lb"><span>標高</span><span id="el">— m</span></div></div>
+<div class="hud pan" id="ctl">
+ <div class="row"><span>マシン</span><div class="seg" id="car"><button data-v="f1" aria-pressed="true">F1</button><button data-v="gt">GT500</button><button data-v="road">市販車</button></div></div>
+ <div class="row"><span>視点</span><div class="seg" id="view"><button data-v="on" aria-pressed="true">オンボード</button><button data-v="chase">後方</button><button data-v="top">俯瞰</button></div></div>
+ <div class="row"><span>再生速度</span><input type="range" id="rate" min="0" max="8" step="1" value="4" aria-label="再生速度"><span class="val" id="rv">1×</span></div>
+ <div class="row"><span>起伏強調</span><input type="range" id="ex" min="1" max="4" step="0.5" value="1" aria-label="高低差とバンクの強調倍率"><span class="val" id="exv">1×</span></div>
+ <div class="row"><button id="pp" type="button">一時停止</button><details><summary>このモデルについて</summary><p>レイアウトは各コーナーの角度と半径から組み立てた近似で、全長を 5,807 m に合わせています。標高(約 30 m の高低差、1コーナー付近が最も低くスプーン付近が最も高い)とバンク角(1コーナー約5°、逆バンクは外向き)は公開情報をもとにした推定値です。速度はコーナー半径と横G・加減速の上限から計算したモデルで、実測テレメトリーではありません。観覧車・スタンドは雰囲気用の飾りです。</p></details></div>
+</div>
+<div class="hud" id="hint">ドラッグで回転・ホイール/ピンチで拡大</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const T=__TRACK__;
+const N=T.x.length, DS=T.ds, LEN=N*DS, W=13;
+const $=id=>document.getElementById(id);
+const g=9.81;
+// ---------- smoothing helpers ----------
+function csmooth(a,sigM){const s=sigM/DS,r=Math.ceil(s*3),w=[];let sum=0;for(let i=-r;i<=r;i++){const v=Math.exp(-.5*(i/s)**2);w.push(v);sum+=v}
+ const o=new Float32Array(N);for(let i=0;i<N;i++){let t=0;for(let j=-r;j<=r;j++)t+=a[(i+j+N)%N]*w[j+r];o[i]=t/sum}return o}
+const kS=csmooth(T.k,7), kW=csmooth(T.k,28);
+const lat0=new Float32Array(N);for(let i=0;i<N;i++)lat0[i]=Math.max(-4.2,Math.min(4.2,4.6*Math.tanh(kW[i]*260)));
+const lat=csmooth(lat0,30);
+// ---------- speed model ----------
+const CARS={
+ f1:{c0:1.75,c1:.00036,pm:940,at:13,kd:.0012,vt:92,b0:2.6,b1:.00031,eye:.85,nm:'F1'},
+ gt:{c0:1.45,c1:.00017,pm:470,at:9,kd:.00082,vt:84,b0:1.8,b1:.00014,eye:1.0,nm:'GT500'},
+ road:{c0:1.0,c1:0,pm:165,at:6,kd:.00048,vt:72,b0:1.05,b1:0,eye:1.15,nm:'市販スポーツカー'}};
+let car='f1',V=null,lapRef=0;
+function profile(c){const v=new Float32Array(N);
+ for(let i=0;i<N;i++){const R=1/Math.max(Math.abs(kS[i]),1e-6);const d=1-R*g*c.c1;v[i]=Math.min(c.vt,d>0?Math.sqrt(R*g*c.c0/d):c.vt)}
+ const lim=Float32Array.from(v);
+ for(let p=0;p<2;p++)for(let i=0;i<N;i++){const j=(i+1)%N,u=v[i];const a=Math.min(c.at,c.pm/Math.max(u,1))-c.kd*u*u;v[j]=Math.min(v[j],Math.sqrt(u*u+2*Math.max(a,0)*DS))}
+ for(let p=0;p<2;p++)for(let i=N-1;i>=0;i--){const j=(i+N-1)%N,u=v[i];const b=g*(c.b0+c.b1*u*u);v[j]=Math.min(v[j],Math.sqrt(u*u+2*b*DS))}
+ let t=0;for(let i=0;i<N;i++)t+=DS/v[i];return{v,t,lim}}
+function setCar(c){car=c;const p=profile(CARS[c]);V=p.v;lapRef=p.t;$('lp').textContent='モデル上のラップ '+fmt(p.t);lapT=0;best=null}
+// ---------- geometry ----------
+let EX=1,ymin=Math.min(...T.y);
+const P=[],F=[],R=[],U=new THREE.Vector3(0,1,0);
+function H(i){return ymin+(T.y[i]-ymin)*EX}
+function buildFrames(){P.length=F.length=R.length=0;
+ for(let i=0;i<N;i++)P.push(new THREE.Vector3(T.x[i],H(i),T.z[i]));
+ for(let i=0;i<N;i++){const f=P[(i+1)%N].clone().sub(P[(i+N-1)%N]).normalize();F.push(f);R.push(new THREE.Vector3().crossVectors(f,U).normalize())}}
+function rollRad(i){return T.r[i]*EX*Math.PI/180}
+function edge(i,o,h=0){// o lateral (+right), h height above surface
+ const a=rollRad(i);const p=P[i].clone().addScaledVector(R[i],o*Math.cos(a));p.y+=-o*Math.sin(a)+h;return p}
+const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x04060b,.0011);
+const cam=new THREE.PerspectiveCamera(72,1,.1,9000);
+const ren=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.setClearColor(0x04060b);
+let world=null,carObj=null,view='on';
+function segs(list,color,opacity=1){// list: flat array of xyz pairs, color as number or per-vertex array
+ const g2=new THREE.BufferGeometry();g2.setAttribute('position',new THREE.Float32BufferAttribute(list.pos,3));
+ let m;if(list.col){g2.setAttribute('color',new THREE.Float32BufferAttribute(list.col,3));m=new THREE.LineBasicMaterial({vertexColors:true,transparent:opacity<1,opacity})}
+ else m=new THREE.LineBasicMaterial({color,transparent:opacity<1,opacity});
+ return new THREE.LineSegments(g2,m)}
+function L(){return{pos:[],col:null,add(a,b){this.pos.push(a.x,a.y,a.z,b.x,b.y,b.z)}}}
+function LC(){return{pos:[],col:[],add(a,b,c){this.pos.push(a.x,a.y,a.z,b.x,b.y,b.z);this.col.push(c[0],c[1],c[2],c[0],c[1],c[2])}}}
+function nearestHeight(x,z,rad){let best=1e9,lo=1e9,ws=0,hs=0;
+ for(let i=0;i<N;i+=2){const dx=T.x[i]-x,dz=T.z[i]-z,d2=dx*dx+dz*dz;if(d2<best)best=d2;if(d2<rad*rad&&H(i)<lo)lo=H(i);const w=1/((d2+900)**2);ws+=w;hs+=w*H(i)}
+ return{d:Math.sqrt(best),h:Math.min(hs/ws-1.2,lo-0.8)}}
+function build(){
+ if(world){scene.remove(world);world.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()})}
+ buildFrames();world=new THREE.Group();
+ const road=L(),rib=L(),dash=L(),rail=L(),curb=LC(),misc=L(),red=L();
+ for(let i=0;i<N;i++){const j=(i+1)%N;
+  road.add(edge(i,-W/2),edge(j,-W/2));road.add(edge(i,W/2),edge(j,W/2));
+  if(i%4==0)rib.add(edge(i,-W/2),edge(i,W/2));
+  if(i%6<3)dash.add(edge(i,0,.02),edge(j,0,.02));
+  rail.add(edge(i,-W/2-4,.8),edge(j,-W/2-4,.8));rail.add(edge(i,W/2+4,.8),edge(j,W/2+4,.8));
+  if(i%10==0){rail.add(edge(i,-W/2-4,0),edge(i,-W/2-4,.8));rail.add(edge(i,W/2+4,0),edge(i,W/2+4,.8))}
+  if(Math.abs(kS[i])>1/380){const side=Math.sign(kS[i]);const c=(Math.floor(i/2)%2)?[1,.2,.25]:[1,1,1];
+   for(const sd of[side,-side]){const o=sd*W/2,o2=sd*(W/2+1.4);curb.add(edge(i,o),edge(j,o2),c);curb.add(edge(i,o2),edge(j,o2),c)}}}
+ // start/finish gantry + checker
+ for(let q=-6;q<=6;q+=1)misc.add(edge(0,q),edge(1,q));
+ {const a=edge(0,-W/2-2),b=edge(0,W/2+2),a2=a.clone(),b2=b.clone();a2.y+=7;b2.y+=7;red.add(a,a2);red.add(b,b2);red.add(a2,b2);const a3=a2.clone(),b3=b2.clone();a3.y-=1.2;b3.y-=1.2;red.add(a3,b3)}
+ // distance boards before braking points
+ for(const c of T.c){if(!['1コーナー','ヘアピン','スプーン','シケイン','デグナー1','130R'].includes(c.n))continue;
+  const side=-Math.sign(kS[c.a+5]||1);
+  for(const m of[100,200,300]){const i=(c.a-Math.round(m/DS)+N)%N;const o=side*(W/2+6);const p0=edge(i,o,0),p1=edge(i,o,1.2),pa=edge(i,o-.6*side,1.2),pb=edge(i,o+.6*side,1.2),pc=edge(i,o+.6*side,2.4),pd=edge(i,o-.6*side,2.4);
+   misc.add(p0,p1);misc.add(pa,pb);misc.add(pb,pc);misc.add(pc,pd);misc.add(pd,pa);for(let s2=0;s2<m/100;s2++){const yy=1.5+s2*.3;misc.add(edge(i,o-.4*side,yy),edge(i,o+.4*side,yy))}}}
+ // bridge at crossover
+ const br=L();{const ov=T.over;for(let d=-16;d<=16;d++){const i=(ov+d+N)%N;for(const o of[-W/2-1,W/2+1]){const t=edge(i,o,1.1),b=edge(i,o,0);br.add(b,t);if(d<16)br.add(t,edge(i+1,o,1.1));
+   if(d%3==0){const gnd=nearestHeight(b.x,b.z,9).h;const f=b.clone();f.y-=1.6;br.add(b,f);if(Math.abs(d)>5){const g0=b.clone();g0.y=gnd;br.add(f,g0)}}}
+   if(d%3==0)br.add(edge(i,-W/2-1,-1.6),edge(i,W/2+1,-1.6))}}
+ // terrain
+ let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(let i=0;i<N;i++){x0=Math.min(x0,T.x[i]);x1=Math.max(x1,T.x[i]);z0=Math.min(z0,T.z[i]);z1=Math.max(z1,T.z[i])}
+ const G=24,M=320,nx=Math.ceil((x1-x0+2*M)/G),nz=Math.ceil((z1-z0+2*M)/G),hv=[],dv=[];
+ for(let a=0;a<=nx;a++)for(let b=0;b<=nz;b++){const x=x0-M+a*G,z=z0-M+b*G,r=nearestHeight(x,z,40);hv.push(r.h);dv.push(r.d)}
+ const ter=LC(),id=(a,b)=>a*(nz+1)+b,vp=(a,b)=>new THREE.Vector3(x0-M+a*G,hv[id(a,b)],z0-M+b*G);
+ for(let a=0;a<=nx;a++)for(let b=0;b<=nz;b++){const d=dv[id(a,b)];if(d<11||d>M)continue;
+  for(const[a2,b2]of[[a+1,b],[a,b+1]]){if(a2>nx||b2>nz)continue;const d2=dv[id(a2,b2)];if(d2<11||d2>M)continue;
+   const f=Math.max(0,1-Math.max(d,d2)/M)**.8;ter.add(vp(a,b),vp(a2,b2),[.13*f+.03,.34*f+.05,.26*f+.05])}}
+ // grandstand + ferris wheel (decor)
+ const deco=L();
+ for(let r2=0;r2<8;r2++){const o=-(W/2+9+r2*2.2),h=1.5+r2*1.6;for(let i=N-60;i<N+130;i+=3){const a=edge(i%N,o,h),b=edge((i+3)%N,o,h);deco.add(a,b)}
+  for(let i=N-60;i<=N+130;i+=15){const p=edge(i%N,o,h),q=edge(i%N,o,0);if(r2==7)deco.add(p,q);deco.add(p,edge(i%N,o-2.2,h+1.6))}}
+ {const i=Math.round(260/DS),c=edge(i,-260,0);c.y=nearestHeight(c.x,c.z,1).h+32;const ax=F[i].clone(),up=U.clone(),rr=27;
+  const pt=t=>c.clone().addScaledVector(ax,Math.cos(t)*rr).addScaledVector(up,Math.sin(t)*rr);
+  for(let s2=0;s2<48;s2++){const t=s2/48*Math.PI*2,t2=(s2+1)/48*Math.PI*2;deco.add(pt(t),pt(t2));if(s2%2==0){deco.add(c,pt(t));const g0=pt(t).clone();deco.add(g0,g0.clone().add(new THREE.Vector3(0,-3,0)))}}
+  const foot=c.clone();foot.y-=34;deco.add(c,foot.clone().addScaledVector(ax,14));deco.add(c,foot.clone().addScaledVector(ax,-14))}
+ world.add(segs(ter,0,1));world.add(segs(rib,0x2f5f7a));world.add(segs(rail,0x34506a));world.add(segs(road,0xdff4ff));world.add(segs(dash,0x8fb3c8));
+ world.add(segs(curb,0));world.add(segs(misc,0xdff4ff));world.add(segs(red,0xff3340));world.add(segs(br,0xffb84a));world.add(segs(deco,0xa06ad8,.8));
+ scene.add(world);
+ // car (for chase / top views)
+ if(!carObj){const c=L(),bx=[[-.95,-2.6],[.95,-2.6],[.95,2.4],[-.95,2.4]];
+  for(let q=0;q<4;q++){const a=bx[q],b=bx[(q+1)%4];for(const h of[.15,.7]){c.add(new THREE.Vector3(a[0],h,a[1]),new THREE.Vector3(b[0],h,b[1]))}c.add(new THREE.Vector3(a[0],.15,a[1]),new THREE.Vector3(a[0],.7,a[1]))}
+  c.add(new THREE.Vector3(0,.7,-2.6),new THREE.Vector3(0,1,.3));carObj=segs(c,0xff3340);scene.add(carObj)}
+ drawMap(true)}
+// cockpit overlay (onboard nose + halo), child of camera
+const cock=(()=>{const c=L(),v=(x,y,z)=>new THREE.Vector3(x,y,z);
+ // nose cone
+ c.add(v(-.26,-.78,-1.5),v(-.06,-.6,-4.2));c.add(v(.26,-.78,-1.5),v(.06,-.6,-4.2));c.add(v(-.06,-.6,-4.2),v(.06,-.6,-4.2));
+ c.add(v(0,-.7,-1.5),v(0,-.59,-4.2));
+ // front tyres
+ for(const sx of[-1,1]){const x0=sx*.78,x1=sx*1.15;c.add(v(x0,-.82,-2.6),v(x1,-.82,-2.6));c.add(v(x0,-.5,-2.6),v(x1,-.5,-2.6));c.add(v(x0,-.82,-2.6),v(x0,-.5,-2.6));c.add(v(x1,-.82,-2.6),v(x1,-.5,-2.6))}
+ // halo
+ const hp=[];for(let q=0;q<=12;q++){const t=Math.PI*q/12;hp.push(v(-Math.cos(t)*.42,-.42+Math.sin(t)*.1,-.35-Math.sin(t)*.55))}
+ for(let q=0;q<12;q++)c.add(hp[q],hp[q+1]);c.add(v(0,-.32,-.9),v(0,-.78,-1.1));
+ const o=segs(c,0xff3340,.75);o.material.fog=false;o.material.depthTest=false;o.renderOrder=9;return o})();
+cam.add(cock);scene.add(cam);
+// ---------- map ----------
+const mm=$('mm'),pf=$('pf');let mapImg=null;
+function drawMap(re){const dp=Math.min(devicePixelRatio,2);
+ for(const cv of[mm,pf]){const w=cv.clientWidth*dp,h=cv.clientHeight*dp;if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}}
+ let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(let i=0;i<N;i++){x0=Math.min(x0,T.x[i]);x1=Math.max(x1,T.x[i]);z0=Math.min(z0,T.z[i]);z1=Math.max(z1,T.z[i])}
+ const s=Math.min((mm.width-16)/(x1-x0),(mm.height-16)/(z1-z0)),ox=(mm.width-(x1-x0)*s)/2,oz=(mm.height-(z1-z0)*s)/2;
+ mapImg={f:i=>[ox+(T.x[i]-x0)*s,oz+(T.z[i]-z0)*s]}}
+function drawHud(i){const dp=Math.min(devicePixelRatio,2);if(!mapImg)return;
+ let c=mm.getContext('2d');c.clearRect(0,0,mm.width,mm.height);c.lineWidth=1.5*dp;c.strokeStyle='#dff4ff';c.beginPath();
+ for(let k=0;k<=N;k+=3){const[x,y]=mapImg.f(k%N);k?c.lineTo(x,y):c.moveTo(x,y)}c.stroke();
+ c.strokeStyle='#ffb84a';c.lineWidth=3*dp;c.beginPath();for(let k=-10;k<=10;k++){const[x,y]=mapImg.f((T.over+k+N)%N);k>-10?c.lineTo(x,y):c.moveTo(x,y)}c.stroke();
+ let[x,y]=mapImg.f(0);c.fillStyle='#fff';c.fillRect(x-1*dp,y-5*dp,2*dp,10*dp);
+ [x,y]=mapImg.f(i);c.fillStyle='#ff3340';c.beginPath();c.arc(x,y,4.5*dp,0,7);c.fill();
+ c=pf.getContext('2d');const w=pf.width,h=pf.height;c.clearRect(0,0,w,h);let lo=1e9,hi=-1e9;for(const v of T.y){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+ c.strokeStyle='rgba(160,200,230,.5)';c.lineWidth=1*dp;c.beginPath();for(let k=0;k<N;k+=4){const px=k/N*w,py=h-3*dp-(T.y[k]-lo)/(hi-lo)*(h-8*dp);k?c.lineTo(px,py):c.moveTo(px,py)}c.stroke();
+ const px=i/N*w;c.fillStyle='#ff3340';c.fillRect(px-dp,0,2*dp,h);$('el').textContent='+'+(T.y[i]-lo).toFixed(1)+' m(最低点比)'}
+// ---------- view / controls ----------
+let rate=1,paused=false,sPos=0,lapT=0,best=null,last=null;
+const RATES=[.1,.25,.5,.75,1,1.5,2,3,5];
+function seg(id,fn){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;for(const x of $(id).children)x.setAttribute('aria-pressed',x===b);fn(b.dataset.v)})}
+function applyView(v){view=v;cock.visible=v=='on';carObj.visible=v!='on';$('hint').style.display=v=='top'?'block':'none';scene.fog.density=v=='top'?.00018:(v=='chase'?.0009:.0011)}
+seg('car',setCar);seg('view',applyView);
+$('rate').oninput=e=>{rate=RATES[+e.target.value];$('rv').textContent=rate+'×'};
+$('ex').onchange=e=>{EX=+e.target.value;$('exv').textContent=EX+'×';build()};
+$('ex').oninput=e=>{$('exv').textContent=e.target.value+'×'};
+$('pp').onclick=()=>{paused=!paused;$('pp').textContent=paused?'再開':'一時停止'};
+addEventListener('keydown',e=>{if(e.code=='Space'&&e.target.tagName!='BUTTON'){e.preventDefault();$('pp').click()}});
+let orb={th:.6,ph:1.0,d:1500},drag=null;
+const cv=$('gl');
+cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag||view!='top')return;orb.th-=(e.clientX-drag[0])*.005;orb.ph=Math.max(.15,Math.min(1.5,orb.ph-(e.clientY-drag[1])*.005));drag=[e.clientX,e.clientY]});
+cv.addEventListener('pointerup',()=>drag=null);
+cv.addEventListener('wheel',e=>{if(view!='top')return;e.preventDefault();orb.d=Math.max(150,Math.min(4000,orb.d*Math.exp(e.deltaY*.001)))},{passive:false});
+function fmt(t){const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3)}
+function resize(){const w=innerWidth,h=innerHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<h?88:72;cam.updateProjectionMatrix();drawMap()}
+addEventListener('resize',resize);
+// ---------- sampling ----------
+function at(s){s=((s%LEN)+LEN)%LEN;const f=s/DS,i=Math.floor(f)%N,j=(i+1)%N,t=f-Math.floor(f);
+ const la=lat[i]*(1-t)+lat[j]*t,ro=(rollRad(i)*(1-t)+rollRad(j)*t);
+ const p=edge(i,la).lerp(edge(j,la),t);const fw=F[i].clone().lerp(F[j],t).normalize();return{p,fw,ro,i}}
+function cornerInfo(i){let cur='',next=null;
+ for(const c of T.c){if(i>=c.a-8&&i<=c.b){cur=c.n}}
+ for(let k=0;k<T.c.length*2;k++){const c=T.c[k%T.c.length];const a=c.a+(k>=T.c.length?N:0);if(a>i+8){next={n:c.n,d:(a-i)*DS};break}}
+ if(!cur)cur=i<T.c[0].a||i>T.c[T.c.length-1].b?'メインストレート':(i>1990&&i<2425?'バックストレート':(Math.abs(i-T.under)<40?'立体交差(下)':(Math.abs(i-T.over)<40?'立体交差(上)':'')));
+ return{cur,next}}
+// ---------- loop ----------
+let prev=performance.now(),acc=0;
+const tmp=new THREE.Vector3();
+function frame(now){const dt=Math.min(.05,(now-prev)/1000);prev=now;
+ if(!paused){let rem=dt*rate;while(rem>0){const st=Math.min(rem,.004);const i=Math.floor(sPos/DS)%N;sPos+=V[i]*st;lapT+=st;rem-=st;
+  if(sPos>=LEN){sPos-=LEN;last=lapT;lapT=0;$('ls').textContent='前周 '+fmt(last)}}}
+ const A=at(sPos),i=A.i,v=V[i],c=CARS[car];
+ const upv=U.clone().multiplyScalar(Math.cos(A.ro)).addScaledVector(R[i],Math.sin(A.ro));
+ if(view=='on'){const e=A.p.clone().addScaledVector(upv,c.eye);const B=at(sPos+14);const tg=B.p.clone().addScaledVector(U,c.eye*.9);
+  cam.position.copy(e);cam.up.copy(upv);cam.lookAt(tg)}
+ else if(view=='chase'){const B=at(sPos-11);const e=B.p.clone();e.y+=4;const tg=at(sPos+18).p;tg.y+=1;cam.position.lerp(e,.25);cam.up.set(0,1,0);cam.lookAt(tg)}
+ else{const ctr=A.p;cam.position.set(ctr.x+orb.d*Math.sin(orb.ph)*Math.cos(orb.th),ctr.y+orb.d*Math.cos(orb.ph),ctr.z+orb.d*Math.sin(orb.ph)*Math.sin(orb.th));cam.up.set(0,1,0);cam.lookAt(ctr)}
+ if(carObj.visible){carObj.position.copy(A.p);carObj.up.copy(upv);carObj.lookAt(tmp.copy(A.p).add(A.fw));carObj.rotateY(Math.PI)}
+ ren.render(scene,cam);
+ $('sv').textContent=Math.round(v*3.6);$('lt').textContent=fmt(lapT);
+ const ci=cornerInfo(i);$('sc').textContent=ci.cur||' ';$('sn').textContent=ci.next?('次は '+ci.next.n+'まで '+Math.round(ci.next.d)+' m'):'';
+ if((acc++)%3==0)drawHud(i);
+ requestAnimationFrame(frame)}
+setCar('f1');build();applyView(view);resize();$('load').remove();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

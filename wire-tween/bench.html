@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ワイヤーフレーム負荷テスト</title>
+<style>
+/* VOICE: 計測器。静かで正確。
+   IDEA: 暗室のオシロスコープ。
+   PICTURE: 全面のワイヤー球と、右上の計測パネル。
+   COLOUR and TYPE: 墨色の地、白い線、水色の読み値。system-ui。
+   LAYOUT: キャンバス全面、パネルは右上、スマホでは下。 */
+:root{color-scheme:dark;--bg:#0b0d10;--ink:#e8edf2;--dim:#7d8792;--acc:#8fd3ff;--line:#2a3038}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Hiragino Sans",sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+.pn{position:fixed;right:16px;top:16px;width:min(340px,calc(100% - 32px));background:rgba(11,13,16,.82);border:1px solid var(--line);border-radius:12px;padding:16px;backdrop-filter:blur(6px)}
+.big{font-size:40px;line-height:1.05;font-variant-numeric:tabular-nums;color:var(--acc)}
+.big small{font-size:15px;color:var(--dim)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:20px;background:none;color:var(--ink);font:inherit;cursor:pointer}
+button.on{background:var(--acc);color:#0b0d10;border-color:var(--acc)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:3px 4px;text-align:right;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:400}td:first-child,th:first-child{text-align:left}
+.ok{color:#9be79b}.ng{color:#ff8a7a}
+p{margin:8px 0 0;color:var(--dim);font-size:13px}
+@media(max-width:600px){.pn{top:auto;bottom:12px}}
+</style>
+</head>
+<body>
+<canvas id="c2"></canvas><canvas id="gl"></canvas>
+<div class="pn">
+  <div class="big"><span id="fps">--</span> <small>fps</small> · <span id="ms">--</span> <small>ms/フレーム</small></div>
+  <div class="row" id="modes"><button data-m="2d" class="on">Canvas 2D（今の方式）</button><button data-m="gl">WebGL</button></div>
+  <div style="margin-top:12px">線の本数 <b id="nv">480</b></div>
+  <input type="range" id="n" min="0" max="100" value="0" aria-label="線の本数">
+  <div class="row"><button id="auto">自動計測</button></div>
+  <table id="tb" hidden><thead><tr><th>本数</th><th>Canvas 2D</th><th>WebGL</th></tr></thead><tbody></tbody></table>
+  <p>常にトウィーン中（全線分が移動）の状態で測ります。55fps以上を緑にしています。</p>
+</div>
+<script>
+{
+const c2=document.getElementById('c2'),gc=document.getElementById('gl'),ctx=c2.getContext('2d');
+const gl=gc.getContext('webgl',{antialias:true,alpha:false});
+const counts=[480,1000,2000,5000,10000,20000,50000,100000,200000,500000,1000000];
+const sl=document.getElementById('n'),nv=document.getElementById('nv'),fpsE=document.getElementById('fps'),msE=document.getElementById('ms');
+const toN=v=>Math.round(480*Math.pow(1000000/480,v/100));
+let mode='2d',N=480,A,B,W,H,dpr;
+function rnd(){let x=Math.random()-.5,y=Math.random()-.5,z=Math.random()-.5,l=Math.hypot(x,y,z);return[x/l,y/l,z/l]}
+function seg(){const a=rnd(),d=rnd(),s=.08;let b=[a[0]+d[0]*s,a[1]+d[1]*s,a[2]+d[2]*s];return[a,b]}
+let gbuf,cnt=0;
+function build(n){N=n;A=new Float32Array(n*6);B=new Float32Array(n*6);
+  for(let i=0;i<n;i++){const[a,b]=seg(),[c,d]=seg();A.set([...a,...b],i*6);B.set([...c,...d],i*6)}
+  if(gl){const v=new Float32Array(n*12);for(let i=0;i<n*2;i++){v.set(A.subarray(i*3,i*3+3),i*6);v.set(B.subarray(i*3,i*3+3),i*6+3)}
+    gl.bindBuffer(gl.ARRAY_BUFFER,gbuf);gl.bufferData(gl.ARRAY_BUFFER,v,gl.STATIC_DRAW);cnt=n*2}
+  nv.textContent=n.toLocaleString()}
+// WebGL
+let prog,uT,uR,uS;
+if(gl){const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o};
+  prog=gl.createProgram();
+  gl.attachShader(prog,sh(gl.VERTEX_SHADER,`attribute vec3 a;attribute vec3 b;uniform float t;uniform vec2 r;uniform vec2 s;varying float al;
+   void main(){vec3 p=mix(a,b,t);float cy=cos(r.y),sy=sin(r.y),cx=cos(r.x),sx=sin(r.x);
+   float x1=p.x*cy+p.z*sy,z1=-p.x*sy+p.z*cy,y1=p.y*cx-z1*sx,z2=p.y*sx+z1*cx;float f=3.2/(3.2-z2);
+   al=mix(.14,.95,(z2+1.)/2.);gl_Position=vec4(x1*f*s.x,y1*f*s.y,0.,1.);}`));
+  gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,`precision mediump float;varying float al;void main(){gl_FragColor=vec4(.91,.93,.95,1.)*al;}`));
+  gl.linkProgram(prog);gl.useProgram(prog);gbuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,gbuf);
+  const la=gl.getAttribLocation(prog,'a'),lb=gl.getAttribLocation(prog,'b');
+  gl.enableVertexAttribArray(la);gl.enableVertexAttribArray(lb);
+  gl.vertexAttribPointer(la,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(lb,3,gl.FLOAT,false,24,12);
+  uT=gl.getUniformLocation(prog,'t');uR=gl.getUniformLocation(prog,'r');uS=gl.getUniformLocation(prog,'s');
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
+function size(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;for(const c of[c2,gc]){c.width=W*dpr;c.height=H*dpr}}
+const ro=new ResizeObserver(size);ro.observe(document.body);size();
+function show(){c2.style.display=mode==='2d'?'':'none';gc.style.display=mode==='gl'?'':'none';
+  document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===mode))}
+document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>{if(b.dataset.m==='gl'&&!gl)return;mode=b.dataset.m;show();reset()});
+sl.oninput=()=>{build(toN(+sl.value));reset()};
+let ft=[],last=performance.now(),T=0;
+const reset=()=>{ft=[]};
+function draw2d(t,rx,ry){const R=Math.min(W,H)*.34,ox=W/2,oy=H/2,cx=Math.cos(rx),sx=Math.sin(rx),cy=Math.cos(ry),sy=Math.sin(ry);
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);ctx.lineWidth=1;const bk=[[],[],[],[]];
+  for(let i=0;i<N*2;i++){const k=i*3,x=A[k]+(B[k]-A[k])*t,y=A[k+1]+(B[k+1]-A[k+1])*t,z=A[k+2]+(B[k+2]-A[k+2])*t;
+    const x1=x*cy+z*sy,z1=-x*sy+z*cy,y1=y*cx-z1*sx,z2=y*sx+z1*cx,f=3.2/(3.2-z2);
+    if(i%2===0){var px=ox+x1*R*f,py=oy-y1*R*f,pz=z2}else{bk[Math.max(0,Math.min(3,Math.floor((pz+z2+2))))].push(px,py,ox+x1*R*f,oy-y1*R*f)}}
+  const al=[.14,.3,.6,.95];bk.forEach((b,i)=>{ctx.strokeStyle=`rgba(232,237,242,${al[i]})`;ctx.beginPath();
+    for(let j=0;j<b.length;j+=4){ctx.moveTo(b[j],b[j+1]);ctx.lineTo(b[j+2],b[j+3])}ctx.stroke()})}
+function drawgl(t,rx,ry){gl.viewport(0,0,gc.width,gc.height);gl.clearColor(.043,.051,.063,1);gl.clear(gl.COLOR_BUFFER_BIT);
+  const R=Math.min(W,H)*.34;gl.uniform1f(uT,t);gl.uniform2f(uR,rx,ry);gl.uniform2f(uS,R*2/W,R*2/H);gl.drawArrays(gl.LINES,0,cnt)}
+function frame(now){const dt=now-last;last=now;T+=dt/1000;ft.push(dt);if(ft.length>60)ft.shift();
+  const t=(Math.sin(T*1.2)+1)/2;(mode==='2d'?draw2d:drawgl)(t,-.45,T*.35);
+  if(ft.length>10){const m=ft.reduce((a,b)=>a+b)/ft.length;fpsE.textContent=Math.round(1000/m);msE.textContent=m.toFixed(1)}
+  requestAnimationFrame(frame)}
+build(480);show();requestAnimationFrame(frame);
+// 自動計測
+const tb=document.getElementById('tb'),tbody=tb.querySelector('tbody'),ab=document.getElementById('auto');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+ab.onclick=async()=>{ab.disabled=true;tb.hidden=false;tbody.innerHTML='';const keep=mode;
+  for(const n of counts){const tr=document.createElement('tr');tr.innerHTML=`<td>${n.toLocaleString()}</td><td>…</td><td>…</td>`;tbody.append(tr);build(n);
+    for(const [ci,m] of [[1,'2d'],[2,'gl']]){if(m==='gl'&&!gl){tr.cells[ci].textContent='非対応';continue}
+      mode=m;show();await wait(400);reset();await wait(1200);const av=ft.reduce((a,b)=>a+b,0)/ft.length,f=Math.round(1000/av);
+      tr.cells[ci].textContent=f+' fps';tr.cells[ci].className=f>=55?'ok':'ng'}}
+  mode=keep;show();build(toN(+sl.value));ab.disabled=false};
+}
+</script>
+</body>
+</html>

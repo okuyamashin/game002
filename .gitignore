@@ -1,0 +1,6 @@
+*.npy
+meta.json
+meta2.json
+plan*.png
+__pycache__/
+.DS_Store
