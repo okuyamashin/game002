@@ -38,10 +38,28 @@ function makeAsphalt(){const n=512,cv=document.createElement('canvas');cv.width=
  const im=c.getImageData(0,0,n,n),d=im.data;for(let k=0;k<d.length;k+=4){const v=(rnd()-.5)*26+(rnd()<.03?(rnd()*40):0);d[k]+=v;d[k+1]+=v;d[k+2]+=v+2}
  c.putImageData(im,0,0);
  const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=ren.capabilities.getMaxAnisotropy();return t}
+// ---------- dusk sky (Photo のときだけ) ----------
+// 太陽: 4 月の日没ごろの鈴鹿 (方位 約 280° = 西北西、高さ 約 3°)。x = 東、z = 南
+const SUN=new THREE.Vector3(Math.sin(280*Math.PI/180)*Math.cos(3*Math.PI/180),Math.sin(3*Math.PI/180),-Math.cos(280*Math.PI/180)*Math.cos(3*Math.PI/180)).normalize();
+const DUSK_FOG=0xa8786c;
+function fogD(v){return(v=='top'?.00018:(v=='chase'?.0009:.0011))*(surf=='photo'?.55:1)}
+function makeSky(){
+ const m=new THREE.Mesh(new THREE.SphereGeometry(8000,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{sun:{value:SUN}},
+  vertexShader:'varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`uniform vec3 sun;varying vec3 vDir;
+void main(){vec3 d=normalize(vDir);float h=d.y,s=max(dot(d,sun),0.);
+ vec3 zen=vec3(.10,.14,.29),mid=vec3(.40,.31,.48),hor=vec3(.86,.52,.42),horS=vec3(1.,.70,.40),low=vec3(.20,.15,.17);
+ vec3 hc=mix(hor,horS,pow(s,3.));
+ vec3 c=h>0.?mix(hc,mix(mid,zen,smoothstep(.12,.6,h)),smoothstep(0.,.22,h)):mix(hc,low,smoothstep(0.,.12,-h));
+ c+=vec3(1.,.55,.25)*pow(s,20.)*.5+vec3(1.,.88,.65)*smoothstep(.99955,.99975,s);
+ gl_FragColor=vec4(c,1.);}`}));
+ // いつもカメラの位置に置く (位置だけ合わせ、向きはそのまま)
+ m.frustumCulled=false;m.renderOrder=-1;m.onBeforeRender=(r,sc,c)=>{m.matrixWorld.setPosition(new THREE.Vector3().setFromMatrixPosition(c.matrixWorld));m.modelViewMatrix.multiplyMatrices(c.matrixWorldInverse,m.matrixWorld)};
+ return m}
 function addPhoto(){
  if(!photoTex){photoTex=new THREE.TextureLoader().load(PHOTO.src);photoTex.anisotropy=ren.capabilities.getMaxAnisotropy()}
- // 夜の配色に合わせて暗めに。線が上に見えるよう面は少し奥へ (polygonOffset)
- const mat=()=>new THREE.MeshBasicMaterial({map:photoTex,color:0x8f9aa6,polygonOffset:true,polygonOffsetFactor:3,polygonOffsetUnits:3});
+ // 夕暮れの空に合わせて暖かい色味に。線が上に見えるよう面は少し奥へ (polygonOffset)
+ const mat=()=>new THREE.MeshBasicMaterial({map:photoTex,color:0xc4ab9c,polygonOffset:true,polygonOffsetFactor:3,polygonOffsetUnits:3});
  const grp=new THREE.Group();
  // 地面: 国土地理院 DEM の 12 m 格子 (terrain.json)。コースからの高さの差を、コースの近くは実際のまま (1 倍)、
  // 200 m 離れるとコースと同じ EX 倍になるよう少しずつ強める (近くまで EX 倍にすると切り通しが深い谷に見えるため)。
@@ -63,12 +81,14 @@ function addPhoto(){
    const road=Math.abs(o0)<=W/2&&Math.abs(o1)<=W/2,TP=ASPH_M,qa=[o0/TP,s0/TP],qb=[o1/TP,s0/TP],qc=[o0/TP,s1/TP],qd=[o1/TP,s1/TP];
    for(const[v,u,w]of[[a,ua,qa],[b,ub,qb],[cc,uc,qc],[b,ub,qb],[d,ud,qd],[cc,uc,qc]]){if(road){ap.push(v.x,v.y,v.z);au.push(w[0],w[1])}else{rp.push(v.x,v.y,v.z);ru.push(u[0],u[1])}}}}
  const gr=new THREE.BufferGeometry();gr.setAttribute('position',new THREE.Float32BufferAttribute(rp,3));gr.setAttribute('uv',new THREE.Float32BufferAttribute(ru,2));
- const rm=new THREE.Mesh(gr,new THREE.MeshBasicMaterial({map:stripTex,color:0x8f9aa6,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));grp.add(rm);
+ const rm=new THREE.Mesh(gr,new THREE.MeshBasicMaterial({map:stripTex,color:0xc4ab9c,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));grp.add(rm);
  if(!asphTex)asphTex=makeAsphalt();
  const ga=new THREE.BufferGeometry();ga.setAttribute('position',new THREE.Float32BufferAttribute(ap,3));ga.setAttribute('uv',new THREE.Float32BufferAttribute(au,2));
- grp.add(new THREE.Mesh(ga,new THREE.MeshBasicMaterial({map:asphTex,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})));
+ grp.add(new THREE.Mesh(ga,new THREE.MeshBasicMaterial({map:asphTex,color:0xe0cfc6,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})));
+ grp.add(makeSky());
  photoObj=grp;world.add(grp);setSurf(surf)}
-function setSurf(v){surf=v;if(photoObj)photoObj.visible=v=='photo';if(terObj)terObj.visible=v!='photo';if(roadMs)roadMs.visible=v!='photo'}
+function setSurf(v){surf=v;if(photoObj)photoObj.visible=v=='photo';if(terObj)terObj.visible=v!='photo';if(roadMs)roadMs.visible=v!='photo';
+ scene.fog.color.set(v=='photo'?DUSK_FOG:0x04060b);scene.fog.density=fogD(view)}
 """
 
 REPL = [
@@ -90,6 +110,8 @@ REPL = [
      'Speeds come from a model of the radius of a minimum-curvature racing line within the track width, lateral g and acceleration and braking limits, not real telemetry.'),
     # オンボード視点で画面に重ねる赤いノーズとヘイロー (コックピットの枠) は出さない
     ("cock.visible=v=='on';", 'cock.visible=false;'),
+    # 霧の濃さは Ground の切り替え (写真のときは薄く) も考えて決める
+    ("scene.fog.density=v=='top'?.00018:(v=='chase'?.0009:.0011)}", 'scene.fog.density=fogD(v)}'),
     # 立体交差の橋脚: 近似モデルは交差点の前後 5 点 (約 9 m) だけ柱を立てなかったが、実データは斜めに交差するので
     # 下の道路が橋の下を長く横切り、道路の真ん中に柱が立つ。柱の足元が下の道路 (中心線から W/2+3 m 以内) にかかるときは立てない
     ('if(Math.abs(d)>5){const g0=b.clone();',
