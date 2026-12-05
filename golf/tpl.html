@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>小野グランド CC 実データ・ホール分析</title>
+<meta name="description" content="OpenStreetMap のコース形状と国土地理院の標高から、小野グランドカントリークラブ (兵庫県) の 36 ホールを 3D で再現し、距離・高低差・ドッグレッグ・バンカー・グリーンの傾きを分析します。">
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--ink:#e8eef3;--dim:#93a1ad;--panel:rgba(10,15,21,.80);--line:rgba(190,210,225,.16);--acc:#ffd54a;--up:#eb6263;--down:#338ced;--grid:rgba(190,210,225,.12)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;overflow:hidden}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.pan{position:fixed;z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#top{top:12px;left:12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;max-width:calc(100vw - 24px)}
+#top h1{font-size:15px;margin:0;font-weight:700;letter-spacing:.02em}
+#top h1 small{display:block;font-size:11px;color:var(--dim);font-weight:400}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button,.btn{background:transparent;color:var(--ink);border:0;padding:6px 10px;font:inherit;cursor:pointer;min-height:34px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#0b0f14;font-weight:700}
+.btn{border:1px solid var(--line);border-radius:8px;white-space:nowrap}
+.btn.pri{background:var(--acc);color:#1a1400;border-color:var(--acc);font-weight:700}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#card{top:84px;left:12px;width:330px;max-height:calc(100vh - 96px);overflow:auto;padding:10px 10px 8px}
+#sum{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--dim);margin:0 2px 8px}
+#sum b{color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
+th{font-weight:400;color:var(--dim);font-size:11px;text-align:right;padding:2px 4px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+td{padding:0 4px;text-align:right;height:27px}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:rgba(255,255,255,.05)}
+tbody tr[aria-selected=true] td{background:rgba(255,213,74,.16)}
+tbody tr[aria-selected=true] td:first-child{box-shadow:inset 3px 0 var(--acc)}
+tfoot td{border-top:1px solid var(--line);color:var(--dim);font-size:12px}
+td.dh{width:96px;padding:0 2px}
+.bar{position:relative;height:16px}
+.bar i{position:absolute;top:3px;height:10px;border-radius:2px}
+.bar .z{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--line)}
+.bar span{position:absolute;top:-1px;font-size:11px;color:var(--ink)}
+.note{font-size:11px;color:var(--dim);margin:8px 2px 0;line-height:1.45}
+#det{right:12px;top:12px;width:360px;max-height:calc(100vh - 24px);overflow:auto;padding:12px}
+#det h2{margin:0;font-size:22px;line-height:1.2;display:flex;align-items:baseline;gap:10px}
+#det h2 small{font-size:13px;color:var(--dim);font-weight:400}
+#tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+.tile{border:1px solid var(--line);border-radius:8px;padding:5px 7px}
+.tile .k{font-size:11px;color:var(--dim)}
+.tile .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25}
+.tile .v small{font-size:11px;font-weight:400;color:var(--dim);margin-left:2px}
+.tile .s{font-size:11px;color:var(--dim)}
+#prof{position:relative}
+#prof h3,#det h3{font-size:12px;color:var(--dim);font-weight:400;margin:8px 0 2px}
+#prof svg{width:100%;height:auto;display:block}
+#tip{position:absolute;pointer-events:none;background:#0b0f14;border:1px solid var(--line);border-radius:6px;padding:3px 7px;font-size:12px;white-space:nowrap;display:none;font-variant-numeric:tabular-nums}
+#acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+#help{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:1;font-size:11px;color:#1d2a33;background:rgba(255,255,255,.6);padding:2px 10px;border-radius:10px;pointer-events:none;white-space:nowrap}
+#credit{position:fixed;right:8px;bottom:6px;z-index:1;font-size:10px;color:#1d2a33;background:rgba(255,255,255,.55);padding:1px 6px;border-radius:6px}
+#credit a{color:inherit}
+#ov{position:fixed;inset:0;z-index:5;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.5)}
+#ov .pan{position:static;max-width:min(560px,92vw);padding:18px 20px;max-height:86vh;overflow:auto}
+#ov h2{margin:0 0 8px;font-size:17px}
+#ov p,#ov li{color:var(--dim);font-size:13px}
+#ov b{color:var(--ink)}
+@media (max-width:820px){
+  #top{top:6px;left:6px;right:6px;padding:6px 8px;gap:6px 8px}
+  #top h1 small{display:none}
+  #card{top:auto;bottom:6px;left:6px;right:6px;width:auto;max-height:24vh;padding:6px 8px}
+  #det{top:auto;bottom:calc(24vh + 12px);left:6px;right:6px;width:auto;max-height:42vh;padding:8px 10px}
+  #det h2{font-size:17px}
+  #tiles{grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0}
+  .tile{padding:3px 6px}
+  .tile .k{font-size:10px}
+  .tile .v{font-size:14px}
+  .tile .s,.note,#sum span:nth-child(n+5),#prof h3{display:none}
+  #acts{margin-top:6px}
+  #help{display:none}
+}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="top" class="pan">
+  <h1>小野グランド CC <small>OSM ＋ 国土地理院の標高で見る 36 ホール</small></h1>
+  <div class="seg" role="group" aria-label="コース">
+    <button data-course="Old" aria-pressed="true">Old</button><button data-course="New" aria-pressed="false">New</button>
+  </div>
+  <div class="seg" role="group" aria-label="地面">
+    <button data-skin="map" aria-pressed="true">地図</button><button data-skin="photo" aria-pressed="false">写真</button>
+  </div>
+  <div class="seg" role="group" aria-label="高さの強調">
+    <button data-ex="1" aria-pressed="true">高さ ×1</button><button data-ex="2" aria-pressed="false">×2</button><button data-ex="3" aria-pressed="false">×3</button>
+  </div>
+  <button class="btn" id="bOver">全体</button>
+  <button class="btn" id="bAbout">データについて</button>
+</div>
+
+<div id="card" class="pan">
+  <div id="sum"></div>
+  <table>
+    <thead><tr><th>H</th><th>Par</th><th>Yd</th><th title="ティーからグリーン中心までの標高差">高低差 (m)</th><th title="ホールに属するバンカーの数">B</th></tr></thead>
+    <tbody id="rows"></tbody>
+    <tfoot id="foot"></tfoot>
+  </table>
+  <p class="note">Yd はいちばん後ろのティーからグリーン中心まで、ホールの範囲の中央を通る線で測った長さです。高低差は赤が打ち上げ、青が打ち下ろし。</p>
+</div>
+
+<div id="det" class="pan">
+  <h2 id="dTitle"></h2>
+  <div id="tiles"></div>
+  <div id="prof">
+    <h3>標高プロファイル (ティー → グリーン)</h3>
+    <svg id="psvg" viewBox="0 0 340 150" role="img" aria-label="ホールの標高プロファイル"></svg>
+    <div id="tip"></div>
+  </div>
+  <div id="acts">
+    <button class="btn pri" id="bFly">▶ このホールを飛ぶ</button>
+    <button class="btn" id="bTour">18 ホール連続</button>
+    <button class="btn" id="bPrev" aria-label="前のホール">◀</button>
+    <button class="btn" id="bNext" aria-label="次のホール">▶</button>
+  </div>
+</div>
+
+<div id="help">ドラッグで回転 · 右ドラッグ / Shift+ドラッグで移動 · ホイール / ピンチで拡大 · ← → でホール移動 · F で飛ぶ</div>
+<div id="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · 標高・写真: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a></div>
+
+<div id="ov" role="dialog" aria-modal="true" aria-labelledby="ovT"><div class="pan">
+  <h2 id="ovT">データについて</h2>
+  <p><b>コース形状</b>: OpenStreetMap の小野グランドカントリークラブ (way 140502465) の中にある、ホールの範囲 (<code>golf=hole</code>、36 個)、グリーン、フェアウェイ、ティー、バンカー、池。ホールの番号とパーも OSM のタグです。</p>
+  <p><b>標高</b>: 国土地理院の 5 m メッシュ (地理院タイル dem5a)。池の水面など欠測の所は周りから補間しています。DEM は地面をならした値なので、グリーンの細かいアンジュレーションやバンカーのくぼみは写りません。</p>
+  <ul>
+    <li><b>Yd</b>: いちばん後ろのティーの中心から、グリーン中心まで。ホールの範囲の縁から離れるほど通りやすい経路を求め、ならした線の長さです。実際の計測線とは違うので、公式の距離とは数ヤードから数十ヤードずれます。</li>
+    <li><b>New コースの公式値</b>: JGA「2014 年度 第 24 回日本シニアオープン 開催コースのご紹介」の距離とパー (予定値、6,911 yd・パー72) を並べています。OSM では New 6 番が par 4 ですが、この資料ではパー5 (534 yd) なので、パーは資料のほうを使っています。Old コースのパーは OSM のままです。</li>
+    <li><b>実質距離</b>: 打ち上げ 1 m ごとに約 1 yd 長く、打ち下ろしは短くなるという目安 (長さ + 高低差) で出した値です。風や気温は考えていません。</li>
+    <li><b>ドッグレッグ</b>: 中央の線が、ティーとグリーンを結ぶ直線からいちばん離れる点で何度曲がるか。10 m 未満のずれはストレートとしています。</li>
+    <li><b>グリーンの傾き</b>: グリーンの範囲の標高に平面を当てはめた平均の傾きと、下っていく向き。5 m メッシュなので大まかな値です。</li>
+    <li><b>バンカー</b>: 中心がホールの範囲の中にあるか、範囲の縁から 15 m 以内のもの。グリーン周りはグリーンの縁から 12 m 以内。</li>
+  </ul>
+  <p>写真: 国土地理院 シームレス空中写真。地図表示の色分けは OSM の地物から描いています。</p>
+  <button class="btn pri" id="ovClose">閉じる</button>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+const C = __COURSE__;
+const AERIAL_SRC = '__AERIAL__';
+const YD = 1.0936133;
+
+// ---------- 地形 ----------
+const T = C.terrain, G = T.g, NX = T.nx, NZ = T.nz;
+const HH = Float32Array.from(T.h, v => v / 10);
+let H0 = Infinity; for (const v of HH) if (v < H0) H0 = v;
+let EX = 1;
+function hAt(x, z) {
+  let fi = (x - T.x0) / G, fj = (z - T.z0) / G;
+  fi = Math.max(0, Math.min(NX - 1e-6, fi)); fj = Math.max(0, Math.min(NZ - 1e-6, fj));
+  const i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j, w = NX + 1;
+  const p = j * w + i;
+  return (HH[p] * (1 - a) + HH[p + 1] * a) * (1 - b) + (HH[p + w] * (1 - a) + HH[p + w + 1] * a) * b;
+}
+const Y = (x, z) => (hAt(x, z) - H0) * EX;
+
+// ---------- ホール ----------
+const dec = a => a.map(p => [p[0] / 10, p[1] / 10]);
+const HOLES = C.holes.map(h => {
+  const line = dec(h.line), poly = dec(h.poly);
+  // 2 m おきの点列 (飛行と線の描画用)
+  const P = []; let s = 0;
+  for (let k = 0; k < line.length - 1; k++) {
+    const [ax, az] = line[k], [bx, bz] = line[k + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 2));
+    for (let i = 0; i < n; i++) P.push([ax + (bx - ax) * i / n, az + (bz - az) * i / n, s + L * i / n]);
+    s += L;
+  }
+  P.push([...line[line.length - 1], s]);
+  return { ...h, line, poly, P, L: s, gc: [h.green_c[0] / 10, h.green_c[1] / 10] };
+});
+function along(h, s) {
+  const P = h.P; s = Math.max(0, Math.min(h.L, s));
+  let lo = 0, hi = P.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m][2] <= s) lo = m; else hi = m; }
+  const a = P[lo], b = P[hi], t = b[2] > a[2] ? (s - a[2]) / (b[2] - a[2]) : 0;
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+
+// ---------- three.js ----------
+const canvas = document.getElementById('gl');
+const R = new THREE.WebGLRenderer({ canvas, antialias: true });
+R.setPixelRatio(Math.min(2, devicePixelRatio));
+const scene = new THREE.Scene();
+const SKY = new THREE.Color('#b9d3e6');
+scene.background = SKY; scene.fog = new THREE.Fog(SKY, 2200, 6000);
+const cam = new THREE.PerspectiveCamera(45, 1, 1, 9000);
+scene.add(new THREE.HemisphereLight(0xeef6ff, 0x4a5a3a, 0.75));
+const sun = new THREE.DirectionalLight(0xfff4e0, 0.75); sun.position.set(-0.6, 1, 0.35); scene.add(sun);
+
+// 地面のメッシュ
+const gGeo = new THREE.BufferGeometry();
+const nV = (NX + 1) * (NZ + 1);
+const gPos = new Float32Array(nV * 3), uvMap = new Float32Array(nV * 2), uvPhoto = new Float32Array(nV * 2);
+const geo = C.geo, bb = T.bbox_ll;
+const mercY = lat => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
+// 写真の範囲 (タイル z17 の 114692..114698 × 51971..51983)
+const PH = { n: 34.87917166216767, s: 34.84987503195417, w: 135.010986328125, e: 135.03021240234375 };
+for (let j = 0, k = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++, k++) {
+  const x = T.x0 + i * G, z = T.z0 + j * G;
+  gPos[k * 3] = x; gPos[k * 3 + 2] = z;
+  uvMap[k * 2] = i / NX; uvMap[k * 2 + 1] = 1 - j / NZ;
+  const lat = geo.lat0 - z / geo.kz, lon = geo.lon0 + x / geo.kx;
+  uvPhoto[k * 2] = (lon - PH.w) / (PH.e - PH.w);
+  uvPhoto[k * 2 + 1] = 1 - (mercY(PH.n) - mercY(lat)) / (mercY(PH.n) - mercY(PH.s));
+}
+const idx = new Uint32Array(NX * NZ * 6);
+for (let j = 0, k = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+  const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1;
+  idx.set([a, c, b, b, c, d], k); k += 6;
+}
+gGeo.setAttribute('position', new THREE.BufferAttribute(gPos, 3));
+gGeo.setAttribute('uv', new THREE.BufferAttribute(uvMap, 2));
+gGeo.setIndex(new THREE.BufferAttribute(idx, 1));
+const gMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+const ground = new THREE.Mesh(gGeo, gMat); scene.add(ground);
+
+// 地図のテクスチャ (OSM の地物を色分けして描く)
+function paintMap() {
+  const maxT = Math.min(4096, R.capabilities.maxTextureSize);
+  const Wm = NX * G, Hm = NZ * G, H = maxT, W = Math.round(maxT * Wm / Hm);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), k = W / Wm;
+  const P = (x, z) => [(x - T.x0) * k, (z - T.z0) * k];
+  const path = pts => { g.beginPath(); pts.forEach((p, i) => { const [u, v] = P(p[0] / 10, p[1] / 10); i ? g.lineTo(u, v) : g.moveTo(u, v); }); };
+  const F = C.features;
+  const fill = (key, col) => (F[key] || []).forEach(pts => { path(pts); g.fillStyle = col; g.fill(); });
+  const stroke = (key, col, wm) => (F[key] || []).forEach(pts => { path(pts); g.strokeStyle = col; g.lineWidth = wm * k; g.lineJoin = g.lineCap = 'round'; g.stroke(); });
+  g.fillStyle = '#34482c'; g.fillRect(0, 0, W, H);            // コースの外: 林
+  fill('outline', '#4c6f37');                                    // コースの中: ラフ
+  fill('wood', '#2f4428');
+  fill('driving_range', '#5b8a42');
+  fill('rough', '#4c6f37');
+  // ホールの範囲を少し明るく
+  C.holes.forEach(h => { path(h.poly); g.fillStyle = 'rgba(120,170,80,.18)'; g.fill(); });
+  fill('fairway', '#6fa64b');
+  stroke('path', '#b7b09a', 2.2); stroke('cartpath', '#b7b09a', 2.2); stroke('road', '#a8a397', 5);
+  fill('water', '#3d7ea8');
+  fill('tee', '#7dbb55');
+  fill('green', '#8fd364');
+  fill('bunker', '#eadfb4');
+  fill('building', '#9b8f80');
+  // 細い縁取り
+  (F.green || []).forEach(pts => { path(pts); g.strokeStyle = 'rgba(30,60,20,.5)'; g.lineWidth = 0.4 * k; g.stroke(); });
+  (F.bunker || []).forEach(pts => { path(pts); g.strokeStyle = 'rgba(120,100,60,.55)'; g.lineWidth = 0.4 * k; g.stroke(); });
+  const tex = new THREE.CanvasTexture(cv);
+  tex.anisotropy = R.capabilities.getMaxAnisotropy(); tex.encoding = THREE.sRGBEncoding;
+  return tex;
+}
+const texMap = paintMap();
+let texPhoto = null;
+function loadPhoto(cb) {
+  if (texPhoto) return cb();
+  new THREE.TextureLoader().load(AERIAL_SRC, t => { t.anisotropy = R.capabilities.getMaxAnisotropy(); t.encoding = THREE.sRGBEncoding; texPhoto = t; cb(); });
+}
+R.outputEncoding = THREE.sRGBEncoding;
+gMat.map = texMap;
+
+function applyHeights() {
+  for (let k = 0; k < nV; k++) gPos[k * 3 + 1] = (HH[k] - H0) * EX;
+  gGeo.attributes.position.needsUpdate = true; gGeo.computeVertexNormals();
+}
+
+// ---------- ホールの線・旗 ----------
+const holeGroup = new THREE.Group(); scene.add(holeGroup);
+const hover = new THREE.Mesh(new THREE.SphereGeometry(2.2, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff3b3b }));
+hover.visible = false; scene.add(hover);
+function label(text) {
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
+  const g = cv.getContext('2d');
+  g.fillStyle = 'rgba(11,15,20,.85)'; g.beginPath(); g.arc(64, 64, 56, 0, Math.PI * 2); g.fill();
+  g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke();
+  g.fillStyle = '#fff'; g.font = 'bold 64px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 64, 68);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+  sp.renderOrder = 10; return sp;
+}
+const flagMat = new THREE.MeshBasicMaterial({ color: 0xff3340, side: THREE.DoubleSide });
+const poleMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+function drapedLine(pts, lift, mat, step = 3) {
+  const out = [];
+  for (let k = 0; k < pts.length - 1; k++) {
+    const [ax, az] = pts[k], [bx, bz] = pts[k + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step));
+    for (let i = 0; i < n; i++) { const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n; out.push(new THREE.Vector3(x, Y(x, z) + lift, z)); }
+  }
+  const [lx, lz] = pts[pts.length - 1]; out.push(new THREE.Vector3(lx, Y(lx, lz) + lift, lz));
+  const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(out), mat);
+  if (mat.isLineDashedMaterial) l.computeLineDistances();
+  return l;
+}
+// 地面に沿った幅のある帯 (WebGL の線は 1 px にしかならないため)
+function ribbon(pts, width, lift, mat, step = 2) {
+  const P = [];
+  for (let k = 0; k < pts.length - 1; k++) {
+    const [ax, az] = pts[k], [bx, bz] = pts[k + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step));
+    for (let i = 0; i < n; i++) P.push([ax + (bx - ax) * i / n, az + (bz - az) * i / n]);
+  }
+  P.push(pts[pts.length - 1]);
+  const pos = [], ind = [];
+  P.forEach((p, i) => {
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+    let dx = b[0] - a[0], dz = b[1] - a[1]; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+    const nx = -dz * width / 2, nz = dx * width / 2;
+    for (const sg of [-1, 1]) { const x = p[0] + nx * sg, z = p[1] + nz * sg; pos.push(x, Y(x, z) + lift, z); }
+    if (i) { const q = i * 2; ind.push(q - 2, q - 1, q, q - 1, q + 1, q); }
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ind);
+  return new THREE.Mesh(g, mat);
+}
+const mRib = new THREE.MeshBasicMaterial({ color: 0xffd54a, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 });
+const mLine = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .55 });
+const mEdge = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .9 });
+
+let course = 'Old', cur = null;
+const courseHoles = () => HOLES.filter(h => h.course === course);
+function buildHoles() {
+  holeGroup.clear();
+  for (const h of courseHoles()) {
+    const sel = h === cur;
+    holeGroup.add(sel ? ribbon(h.line, 2.4, 0.5, mRib) : drapedLine(h.line, 0.8, mLine));
+    if (sel) holeGroup.add(drapedLine([...h.poly, h.poly[0]], 0.6, mEdge, 4));
+    // 旗
+    const [gx, gz] = h.gc, gy = Y(gx, gz), ph = 14 * Math.max(1, EX * .8);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.25, .25, ph, 6), poleMat); pole.position.set(gx, gy + ph / 2, gz);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(6, 3.6), flagMat); flag.position.set(gx + 3, gy + ph - 1.8, gz);
+    const lb = label(String(h.no)); lb.position.set(gx, gy + ph + 7, gz); lb.scale.setScalar(sel ? 16 : 11);
+    lb.userData.label = true; lb.visible = !fly;
+    holeGroup.add(pole, flag, lb);
+    // ティー (いちばん後ろ)
+    const [tx, tz] = h.line[0];
+    const tee = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 3), poleMat); tee.position.set(tx, Y(tx, tz) + .6, tz); holeGroup.add(tee);
+  }
+}
+
+// ---------- カメラ (オービット) ----------
+const orb = { tx: 0, ty: 0, tz: 0, dist: 2600, yaw: 0, pitch: 1.0 };
+let tween = null, fly = null;
+function placeCam() {
+  const cp = Math.cos(orb.pitch);
+  cam.position.set(orb.tx + orb.dist * cp * Math.sin(orb.yaw), orb.ty + orb.dist * Math.sin(orb.pitch), orb.tz + orb.dist * cp * Math.cos(orb.yaw));
+  cam.lookAt(orb.tx, orb.ty, orb.tz);
+}
+function goTo(o, ms = 1100) {
+  const from = { ...orb };
+  let dy = o.yaw - from.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  tween = { from, to: { ...o, yaw: from.yaw + dy }, t0: performance.now(), ms };
+}
+function viewOverview() {
+  stopFly();
+  const hs = courseHoles(); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  hs.forEach(h => h.poly.forEach(([x, z]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }));
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, span = Math.max(x1 - x0, (z1 - z0) * cam.aspect * .8);
+  goTo({ tx: cx, ty: Y(cx, cz), tz: cz + 60, dist: Math.max(700, span * 1.25), yaw: 0, pitch: 0.95 });
+}
+function viewHole(h, ms) {
+  const [tx, tz] = h.line[0], [gx, gz] = h.gc, dx = gx - tx, dz = gz - tz;
+  const mx = (tx + gx) / 2, mz = (tz + gz) / 2;
+  goTo({ tx: mx, ty: Y(mx, mz), tz: mz, dist: h.L * 0.95 + 120, yaw: Math.atan2(-dx, -dz), pitch: 0.62 }, ms);
+}
+
+// ドラッグ・ホイール・ピンチ
+const ptrs = new Map(); let pinch0 = null;
+canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey }); stopFly(); tween = null; });
+canvas.addEventListener('pointerup', e => { ptrs.delete(e.pointerId); pinch0 = null; });
+canvas.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); pinch0 = null; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch0) orb.dist = Math.max(60, Math.min(6000, orb.dist * pinch0 / d));
+    pinch0 = d; return;
+  }
+  if (p.pan) {
+    const s = orb.dist / innerHeight * 1.1, cy = Math.cos(orb.yaw), sy = Math.sin(orb.yaw);
+    orb.tx += (-dx * cy - dy * sy / Math.max(.3, Math.sin(orb.pitch))) * s;
+    orb.tz += (dx * sy - dy * cy / Math.max(.3, Math.sin(orb.pitch))) * s;
+    orb.ty = Y(orb.tx, orb.tz);
+  } else {
+    orb.yaw -= dx * 0.006; orb.pitch = Math.max(0.08, Math.min(1.5, orb.pitch + dy * 0.005));
+  }
+});
+canvas.addEventListener('wheel', e => { e.preventDefault(); tween = null; stopFly(); orb.dist = Math.max(60, Math.min(6000, orb.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
+
+// ---------- 飛行 ----------
+function startFly(h, tour = false) {
+  tween = null;
+  const dur = 5 + h.L / 70;  // 秒
+  fly = { h, t0: performance.now(), dur: dur * 1000, tour };
+  showLabels(false);
+  document.getElementById('bFly').textContent = '■ 止める';
+}
+function showLabels(v) { holeGroup.children.forEach(o => { if (o.userData.label) o.visible = v; }); }
+function stopFly() {
+  if (!fly) return;
+  fly = null; showLabels(true); document.getElementById('bFly').textContent = '▶ このホールを飛ぶ';
+  document.getElementById('bTour').textContent = '18 ホール連続';
+}
+const smooth = t => t * t * (3 - 2 * t);
+function stepFly(now) {
+  const f = fly, h = f.h, u = Math.min(1, (now - f.t0) / f.dur), e = smooth(u);
+  // 前半はティーの後ろから低く、終わりにグリーンの手前で少し上がって見下ろす
+  const s = -45 + (h.L - 20) * e;
+  const [x, z] = along(h, s < 0 ? 0 : s);
+  const [ax, az] = along(h, 0), [bx, bz] = along(h, 12);
+  let px = x, pz = z;
+  if (s < 0) { const d = Math.hypot(bx - ax, bz - az) || 1; px = ax + (ax - bx) / d * -s; pz = az + (az - bz) / d * -s; }
+  const alt = 30 + 20 * Math.sin(Math.PI * e) + 12 * e;
+  const [lx, lz] = along(h, s + 110 + 40 * (1 - e)), gy = Y(h.gc[0], h.gc[1]);
+  const look = new THREE.Vector3(lx, Y(lx, lz) * (1 - e) + gy * e, lz).lerp(new THREE.Vector3(h.gc[0], gy, h.gc[1]), Math.max(0, (e - .6) / .4));
+  cam.position.set(px, Math.max(Y(px, pz) + 8, Y(px, pz) + alt * Math.max(1, EX * .7)), pz);
+  cam.lookAt(look);
+  updateProgress(Math.max(0, s));
+  if (u >= 1) {
+    // 飛び終わったら、今のカメラ位置からオービットに戻す
+    const d = cam.position.clone().sub(look);
+    orb.tx = look.x; orb.ty = look.y; orb.tz = look.z; orb.dist = d.length();
+    orb.yaw = Math.atan2(d.x, d.z); orb.pitch = Math.asin(d.y / orb.dist);
+    const tour = f.tour; fly = null; showLabels(true);
+    if (tour) {
+      const hs = courseHoles(), i = hs.indexOf(h);
+      if (i < hs.length - 1) { select(hs[i + 1], false); setTimeout(() => { if (!fly && tourOn) startFly(cur, true); }, 900); return; }
+    }
+    tourOn = false; stopFly(); updateProgress(null);
+  }
+}
+let tourOn = false;
+
+// ---------- 表と詳細 ----------
+const fmt = (v, d = 0) => v.toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d });
+const sgn = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '±') + fmt(Math.abs(v), d);
+const compass = deg => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(deg / 45) % 8];
+function renderTable() {
+  const hs = courseHoles();
+  const maxDh = Math.max(...HOLES.map(h => Math.abs(h.dh)));
+  const tb = document.getElementById('rows'); tb.innerHTML = '';
+  for (const h of hs) {
+    const tr = document.createElement('tr'); tr.tabIndex = 0; tr.dataset.no = h.no;
+    const w = Math.abs(h.dh) / maxDh * 46;
+    const col = h.dh >= 0 ? 'var(--up)' : 'var(--down)';
+    const bar = `<div class="bar"><span style="${h.dh >= 0 ? 'right:52%' : 'left:52%'}">${sgn(h.dh)}</span><div class="z"></div><i style="background:${col};${h.dh >= 0 ? 'left:50%' : 'right:50%'};width:${Math.max(1, w)}%"></i></div>`;
+    tr.innerHTML = `<td>${h.no}</td><td>${h.par}</td><td>${fmt(h.len_yd)}</td><td class="dh">${bar}</td><td>${h.bunkers}</td>`;
+    tr.title = `${h.no} 番 パー${h.par}: ${fmt(h.len_yd)} yd、ティー ${fmt(h.tee_h, 1)} m → グリーン ${fmt(h.green_h, 1)} m (${sgn(h.dh)} m)`;
+    tr.onclick = () => { tourOn = false; stopFly(); select(h); };
+    tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tr.onclick(); } };
+    tb.appendChild(tr);
+  }
+  const sum = k => hs.reduce((a, h) => a + h[k], 0);
+  const out = hs.filter(h => h.no <= 9), inn = hs.filter(h => h.no > 9), s2 = (a, k) => a.reduce((x, h) => x + h[k], 0);
+  document.getElementById('foot').innerHTML =
+    `<tr><td>OUT</td><td>${s2(out, 'par')}</td><td>${fmt(s2(out, 'len_yd'))}</td><td></td><td>${s2(out, 'bunkers')}</td></tr>` +
+    `<tr><td>IN</td><td>${s2(inn, 'par')}</td><td>${fmt(s2(inn, 'len_yd'))}</td><td></td><td>${s2(inn, 'bunkers')}</td></tr>`;
+  const up = hs.reduce((a, h) => h.dh > a.dh ? h : a), dn = hs.reduce((a, h) => h.dh < a.dh ? h : a);
+  const off = hs[0].official_yd ? ` <span>公式 <b>${fmt(sum('official_yd'))}</b> yd</span>` : '';
+  document.getElementById('sum').innerHTML =
+    `<span>${course} コース</span><span>パー <b>${sum('par')}</b></span><span><b>${fmt(sum('len_yd'))}</b> yd</span>${off}` +
+    `<span>バンカー <b>${sum('bunkers')}</b></span><span>池が絡む <b>${hs.filter(h => h.water).length}</b> ホール</span>` +
+    `<span>いちばんの打ち上げ <b>${up.no}</b> 番 (${sgn(up.dh)} m)</span><span>打ち下ろし <b>${dn.no}</b> 番 (${sgn(dn.dh)} m)</span>`;
+}
+function tile(k, v, unit = '', s = '') { return `<div class="tile"><div class="k">${k}</div><div class="v">${v}${unit ? `<small>${unit}</small>` : ''}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`; }
+function renderDetail() {
+  const h = cur;
+  document.getElementById('dTitle').innerHTML = `${h.course} ${h.no} 番 <small>パー${h.par} · ${compass(h.heading)}向き</small>`;
+  const dog = h.bend_side ? `${h.bend_side === 'L' ? '左' : '右'} ${Math.abs(h.bend)}°` : 'ストレート';
+  const off = h.official_yd ? `公式 ${fmt(h.official_yd)} yd (${sgn(h.len_yd - h.official_yd, 0)})` : 'OSM から計測';
+  const parNote = h.osm_par !== h.par ? ` · OSM は par ${h.osm_par}` : '';
+  document.getElementById('tiles').innerHTML =
+    tile('距離', fmt(h.len_yd), 'yd', off + parNote) +
+    tile('実質距離', fmt(h.plays_yd), 'yd', `高低差込みの目安`) +
+    tile('高低差', sgn(h.dh), 'm', h.dh > 1 ? '打ち上げ' : h.dh < -1 ? '打ち下ろし' : 'ほぼ平ら') +
+    tile('ドッグレッグ', dog, '', `途中の上り ${fmt(h.up, 0)} m / 下り ${fmt(h.down, 0)} m`) +
+    tile('バンカー', h.bunkers, '個', `グリーン周り ${h.green_bunkers} 個`) +
+    tile('池', h.water ? 'あり' : 'なし', '', '線から 30 m 以内') +
+    tile('グリーン', fmt(h.green_area), 'm²', h.greens > 1 ? `グリーン ${h.greens} 面` : '') +
+    tile('グリーンの傾き', h.green_slope == null ? '—' : fmt(h.green_slope, 1), '%', h.green_down == null ? '' : `${compass(h.green_down)}へ下る`) +
+    tile('フェアウェイ', fmt(h.fairway_area / 100) , 'a', `${fmt(h.fairway_area)} m²`);
+  renderProfile();
+}
+
+// 標高プロファイル (SVG、1 系列なので凡例なし)
+const PW = 340, PHt = 150, M = { l: 34, r: 10, t: 10, b: 24 };
+let prof = null;
+function renderProfile() {
+  const h = cur, pr = h.profile, svg = document.getElementById('psvg');
+  const Lm = pr[pr.length - 1][0];
+  let lo = Math.min(...pr.map(p => p[1])), hi = Math.max(...pr.map(p => p[1]));
+  const pad = Math.max(3, (hi - lo) * .15); lo = Math.floor((lo - pad) / 5) * 5; hi = Math.ceil((hi + pad) / 5) * 5;
+  const X = s => M.l + s / Lm * (PW - M.l - M.r), Yp = v => PHt - M.b - (v - lo) / (hi - lo) * (PHt - M.t - M.b);
+  prof = { X, Yp, Lm, pr };
+  const step = (hi - lo) > 40 ? 20 : (hi - lo) > 16 ? 10 : 5;
+  let s = '';
+  for (let v = lo; v <= hi + 1e-6; v += step) s += `<line x1="${M.l}" x2="${PW - M.r}" y1="${Yp(v)}" y2="${Yp(v)}" stroke="var(--grid)"/><text x="${M.l - 4}" y="${Yp(v) + 3.5}" fill="var(--dim)" font-size="10" text-anchor="end">${v}</text>`;
+  const ydLm = Lm * YD, ystep = ydLm > 450 ? 100 : 50;
+  for (let y = 0; y <= ydLm; y += ystep) s += `<text x="${X(y / YD)}" y="${PHt - 8}" fill="var(--dim)" font-size="10" text-anchor="middle">${y}</text>`;
+  s += `<text x="${PW - M.r}" y="${PHt - 8}" fill="var(--dim)" font-size="10" text-anchor="end">yd</text><text x="4" y="${M.t + 2}" fill="var(--dim)" font-size="10">m</text>`;
+  const d = pr.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Yp(p[1]).toFixed(1)}`).join('');
+  const col = h.dh >= 0 ? 'var(--up)' : 'var(--down)';
+  s += `<path d="${d}L${X(Lm)},${PHt - M.b}L${X(0)},${PHt - M.b}Z" fill="${col}" fill-opacity=".14"/>`;
+  s += `<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`;
+  // ティーとグリーンの点 (表面色の輪で浮かせる)
+  const ends = [[pr[0], 'ティー'], [pr[pr.length - 1], 'グリーン']];
+  ends.forEach(([p, n], i) => { s += `<circle cx="${X(p[0])}" cy="${Yp(p[1])}" r="4" fill="${col}" stroke="#0b0f14" stroke-width="2"/><text x="${X(p[0]) + (i ? -6 : 6)}" y="${Yp(p[1]) - 7}" fill="var(--ink)" font-size="10" text-anchor="${i ? 'end' : 'start'}">${n} ${fmt(p[1], 1)} m</text>`; });
+  s += `<g id="xh" visibility="hidden"><line id="xhl" y1="${M.t}" y2="${PHt - M.b}" stroke="var(--ink)" stroke-opacity=".5"/><circle id="xhc" r="4" fill="${col}" stroke="#0b0f14" stroke-width="2"/></g>`;
+  s += `<g id="xp" visibility="hidden"><line id="xpl" y1="${M.t}" y2="${PHt - M.b}" stroke="var(--acc)" stroke-width="1.5"/></g>`;
+  s += `<rect x="${M.l}" y="0" width="${PW - M.l - M.r}" height="${PHt}" fill="transparent" id="hit"/>`;
+  svg.innerHTML = s;
+  const hit = svg.querySelector('#hit'), tip = document.getElementById('tip');
+  const move = e => {
+    const r = svg.getBoundingClientRect(), sx = (e.clientX - r.left) / r.width * PW;
+    const sm = Math.max(0, Math.min(Lm, (sx - M.l) / (PW - M.l - M.r) * Lm));
+    const k = Math.round(sm / Lm * (pr.length - 1)), p = pr[k];
+    svg.querySelector('#xh').setAttribute('visibility', 'visible');
+    svg.querySelector('#xhl').setAttribute('x1', X(p[0])); svg.querySelector('#xhl').setAttribute('x2', X(p[0]));
+    svg.querySelector('#xhc').setAttribute('cx', X(p[0])); svg.querySelector('#xhc').setAttribute('cy', Yp(p[1]));
+    tip.style.display = 'block';
+    tip.innerHTML = `ティーから <b>${fmt(p[0] * YD)}</b> yd · 残り <b>${fmt((Lm - p[0]) * YD)}</b> yd<br>標高 <b>${fmt(p[1], 1)}</b> m (ティー比 ${sgn(p[1] - pr[0][1])} m)`;
+    const px = X(p[0]) / PW * r.width;
+    tip.style.left = Math.min(r.width - tip.offsetWidth, Math.max(0, px - tip.offsetWidth / 2)) + 'px';
+    tip.style.top = (Yp(p[1]) / PHt * r.height + 22 + 10) + 'px';
+    const [x, z] = along(cur, p[0]); hover.position.set(x, Y(x, z) + 2.5, z); hover.visible = true;
+  };
+  const leave = () => { svg.querySelector('#xh').setAttribute('visibility', 'hidden'); tip.style.display = 'none'; hover.visible = false; };
+  hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move); hit.addEventListener('pointerleave', leave);
+}
+function updateProgress(s) {
+  const g = document.querySelector('#xp'); if (!g || !prof) return;
+  if (s == null) { g.setAttribute('visibility', 'hidden'); return; }
+  g.setAttribute('visibility', 'visible');
+  const l = g.querySelector('#xpl'); l.setAttribute('x1', prof.X(Math.min(prof.Lm, s))); l.setAttribute('x2', prof.X(Math.min(prof.Lm, s)));
+}
+
+function select(h, move = true) {
+  cur = h;
+  document.querySelectorAll('#rows tr').forEach(tr => tr.setAttribute('aria-selected', String(+tr.dataset.no === h.no)));
+  const tr = document.querySelector(`#rows tr[data-no="${h.no}"]`); tr && tr.scrollIntoView({ block: 'nearest' });
+  buildHoles(); renderDetail();
+  if (move) viewHole(h);
+  history.replaceState(null, '', `#${h.course}${h.no}`);
+}
+function setCourse(c, keepNo) {
+  course = c;
+  document.querySelectorAll('[data-course]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.course === c)));
+  renderTable();
+  const hs = courseHoles();
+  select(hs.find(h => h.no === keepNo) || hs[0], false);
+}
+
+// ---------- UI ----------
+document.querySelectorAll('[data-course]').forEach(b => b.onclick = () => { tourOn = false; stopFly(); setCourse(b.dataset.course, cur && cur.no); viewOverview(); });
+document.querySelectorAll('[data-skin]').forEach(b => b.onclick = () => {
+  const photo = b.dataset.skin === 'photo';
+  document.querySelectorAll('[data-skin]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  const set = () => { gMat.map = photo ? texPhoto : texMap; gGeo.setAttribute('uv', new THREE.BufferAttribute(photo ? uvPhoto : uvMap, 2)); gMat.needsUpdate = true; };
+  photo ? loadPhoto(set) : set();
+});
+document.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => {
+  EX = +b.dataset.ex; document.querySelectorAll('[data-ex]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  applyHeights(); buildHoles(); orb.ty = Y(orb.tx, orb.tz);
+});
+document.getElementById('bOver').onclick = () => { tourOn = false; viewOverview(); };
+document.getElementById('bFly').onclick = () => { if (fly) { tourOn = false; stopFly(); updateProgress(null); } else startFly(cur); };
+document.getElementById('bTour').onclick = () => {
+  if (tourOn) { tourOn = false; stopFly(); updateProgress(null); return; }
+  tourOn = true; const hs = courseHoles(); select(hs[0], false); startFly(hs[0], true);
+  document.getElementById('bTour').textContent = '■ 連続を止める';
+};
+const stepHole = d => { const hs = courseHoles(), i = hs.indexOf(cur); tourOn = false; stopFly(); select(hs[(i + d + hs.length) % hs.length]); };
+document.getElementById('bPrev').onclick = () => stepHole(-1);
+document.getElementById('bNext').onclick = () => stepHole(1);
+const ov = document.getElementById('ov');
+document.getElementById('bAbout').onclick = () => { ov.style.display = 'flex'; document.getElementById('ovClose').focus(); };
+document.getElementById('ovClose').onclick = () => { ov.style.display = 'none'; };
+ov.onclick = e => { if (e.target === ov) ov.style.display = 'none'; };
+addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input,textarea')) return;
+  if (e.key === 'Escape') { ov.style.display = 'none'; tourOn = false; stopFly(); updateProgress(null); }
+  else if (e.key === 'ArrowRight') stepHole(1);
+  else if (e.key === 'ArrowLeft') stepHole(-1);
+  else if (e.key === 'f' || e.key === 'F') document.getElementById('bFly').click();
+});
+
+function resize() { R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+function loop(now) {
+  if (fly) stepFly(now);
+  else {
+    if (tween) {
+      const u = Math.min(1, (now - tween.t0) / tween.ms), e = smooth(u);
+      for (const k in tween.to) orb[k] = tween.from[k] + (tween.to[k] - tween.from[k]) * e;
+      if (u >= 1) tween = null;
+    }
+    placeCam();
+  }
+  R.render(scene, cam);
+  requestAnimationFrame(loop);
+}
+
+// 起動: URL の #Old5 / #New13 があればそのホールから
+applyHeights();
+const m = location.hash.match(/^#(Old|New)(\d{1,2})$/);
+setCourse(m ? m[1] : 'Old', m ? +m[2] : 1);
+{ // 最初は全体を真上寄りから
+  const hs = courseHoles(); let cx = 0, cz = 0; hs.forEach(h => { cx += h.gc[0]; cz += h.gc[1]; }); cx /= hs.length; cz /= hs.length;
+  Object.assign(orb, { tx: cx, ty: Y(cx, cz), tz: cz, dist: 3600, yaw: 0.4, pitch: 1.2 });
+}
+if (m) viewHole(cur, 1600); else viewOverview();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
