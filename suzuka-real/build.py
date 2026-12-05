@@ -10,30 +10,45 @@ import base64, json
 # 航空写真: 国土地理院 シームレス空中写真 (地理院タイル seamlessphoto)、ズーム 17 の 12×8 枚をつないだもの (aerial.jpg)
 PHOTO = {'z': 17, 'x0': 115240, 'y0': 51983, 'w': 3072, 'h': 2048,
          'src': 'data:image/jpeg;base64,' + base64.b64encode((here / 'aerial.jpg').read_bytes()).decode()}
+# コース沿いの高解像度写真 (ズーム 18 を strip.py で帯に並べ直したもの)
+STRIP = dict(json.loads((here / 'strip.json').read_text()),
+             src='data:image/jpeg;base64,' + base64.b64encode((here / 'strip.jpg').read_bytes()).decode())
 PHOTO_JS = """// ---------- aerial photo (real-data page only) ----------
 const PHOTO=""" + json.dumps(PHOTO) + """;
+const STRIP=""" + json.dumps(STRIP) + """;
 const TERRAIN=""" + (here / 'terrain.json').read_text().strip() + """;
-let terObj=null,roadMs=null,photoObj=null,photoTex=null,surf='photo';
+let terObj=null,roadMs=null,photoObj=null,photoTex=null,stripTex=null,surf='photo';
+// 路面の帯: 道幅の外 (縁石の外側 W/2+1.5 m から先) は傾けずに水平に伸ばし、少しずつ下げる
+const CW_EDGE=W/2+1.5;
+function corr(i,o){if(Math.abs(o)<=CW_EDGE)return edge(i,o);const sg=Math.sign(o),e=Math.abs(o)-CW_EDGE,p=edge(i,sg*CW_EDGE).addScaledVector(R[i],sg*e);p.y-=0.06*e;return p}
+// 帯のいちばん低いところ (地面はこれより下に沈める)
+function lowY(i){return Math.min(edge(i,-CW_EDGE).y,edge(i,CW_EDGE).y)-0.06*(STRIP.half-CW_EDGE)}
 function photoUV(x,z){const g=T.geo,n=2**PHOTO.z*256,lon=g.lon0+x/g.kx,lat=g.lat0-z/g.kz;
  const px=(lon+180)/360*n-PHOTO.x0*256,py=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n-PHOTO.y0*256;return[px/PHOTO.w,1-py/PHOTO.h]}
 function addPhoto(){
  if(!photoTex){photoTex=new THREE.TextureLoader().load(PHOTO.src);photoTex.anisotropy=ren.capabilities.getMaxAnisotropy()}
  // 夜の配色に合わせて暗めに。線が上に見えるよう面は少し奥へ (polygonOffset)
- const mat=()=>new THREE.MeshBasicMaterial({map:photoTex,color:0x8f9aa6,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2});
+ const mat=()=>new THREE.MeshBasicMaterial({map:photoTex,color:0x8f9aa6,polygonOffset:true,polygonOffsetFactor:3,polygonOffsetUnits:3});
  const grp=new THREE.Group();
  // 地面: 国土地理院 DEM の 12 m 格子 (terrain.json)。コースからの高さの差を、コースの近くは実際のまま (1 倍)、
  // 200 m 離れるとコースと同じ EX 倍になるよう少しずつ強める (近くまで EX 倍にすると切り通しが深い谷に見えるため)。
- // コースから W/2+G m 以内は路面より少し下に沈めて、面が路面にかぶらないようにする
+ // コースから W/2+G m 以内は、路面の帯のいちばん低いところより少し下に沈める (バンクを 4 倍にしているので、
+ // カーブの内側の縁石は路面の中心より 2〜3 m 低い。中心を基準にすると縁石が地面に埋まる)
  const D=TERRAIN,nx=D.nx,nz=D.nz,R0=W/2+D.g,pos=[],uv=[],idx=[];
- for(let a=0;a<=nx;a++)for(let b=0;b<=nz;b++){const k=a*(nz+1)+b,x=D.x0+a*D.g,z=D.z0+b*D.g;const i=D.near[k],d=D.dist[k],t=Math.min(1,Math.max(0,(d-R0)/(200-R0))),f=1+(EX-1)*t*t*(3-2*t);let y=H(i)+(D.h[k]/10-T.y[i])*f;if(d<=R0)y=Math.min(y,H(i)-0.6);pos.push(x,y,z);uv.push(...photoUV(x,z))}
+ for(let a=0;a<=nx;a++)for(let b=0;b<=nz;b++){const k=a*(nz+1)+b,x=D.x0+a*D.g,z=D.z0+b*D.g;const i=D.near[k],d=D.dist[k],t=Math.min(1,Math.max(0,(d-R0)/(200-R0))),f=1+(EX-1)*t*t*(3-2*t);let y=H(i)+(D.h[k]/10-T.y[i])*f;if(d<=R0)y=Math.min(y,lowY(i)-0.6);pos.push(x,y,z);uv.push(...photoUV(x,z))}
  for(let a=0;a<nx;a++)for(let b=0;b<nz;b++){const p=a*(nz+1)+b,q=p+nz+1;idx.push(p,p+1,q,p+1,q+1,q)}
  const gt=new THREE.BufferGeometry();gt.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));gt.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));gt.setIndex(idx);
  grp.add(new THREE.Mesh(gt,mat()));
- // 路面: コースの面に、その場所の写真を貼る
- const rp=[],ru=[];for(let i=0;i<N;i++){const j=(i+1)%N,a=edge(i,-W/2),b=edge(i,W/2),c=edge(j,-W/2),d=edge(j,W/2);
-  for(const v of[a,b,c,b,d,c]){rp.push(v.x,v.y,v.z);ru.push(...photoUV(v.x,v.z))}}
+ // 路面と両側: コース沿いの高解像度写真 (STRIP) を、中心線から ±half m の帯に貼る
+ if(!stripTex){stripTex=new THREE.TextureLoader().load(STRIP.src);stripTex.anisotropy=ren.capabilities.getMaxAnisotropy()}
+ const S=STRIP,OS=[-S.half,-12,-CW_EDGE,-W/2,-4,-2,0,2,4,W/2,CW_EDGE,12,S.half],rp=[],ru=[];
+ const uvAt=(s,c,o)=>[(c*S.cw+(o+S.half)/S.step+.5)/S.aw,1-((s/S.step-c*S.stride)+.5)/S.ah];
+ for(let i=0;i<N;i++){const j=(i+1)%N,s0=i*DS,s1=s0+DS,c=Math.floor(s0/S.step/S.stride);
+  for(let q=0;q+1<OS.length;q++){const o0=OS[q],o1=OS[q+1],a=corr(i,o0),b=corr(i,o1),cc=corr(j,o0),d=corr(j,o1);
+   const ua=uvAt(s0,c,o0),ub=uvAt(s0,c,o1),uc=uvAt(s1,c,o0),ud=uvAt(s1,c,o1);
+   for(const[v,u]of[[a,ua],[b,ub],[cc,uc],[b,ub],[d,ud],[cc,uc]]){rp.push(v.x,v.y,v.z);ru.push(u[0],u[1])}}}
  const gr=new THREE.BufferGeometry();gr.setAttribute('position',new THREE.Float32BufferAttribute(rp,3));gr.setAttribute('uv',new THREE.Float32BufferAttribute(ru,2));
- const rm=new THREE.Mesh(gr,mat());rm.material.side=THREE.DoubleSide;grp.add(rm);
+ const rm=new THREE.Mesh(gr,new THREE.MeshBasicMaterial({map:stripTex,color:0x8f9aa6,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));grp.add(rm);
  photoObj=grp;world.add(grp);setSurf(surf)}
 function setSurf(v){surf=v;if(photoObj)photoObj.visible=v=='photo';if(terObj)terObj.visible=v!='photo';if(roadMs)roadMs.visible=v!='photo'}
 """
