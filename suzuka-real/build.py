@@ -23,6 +23,8 @@ REPL = [
     ('gt:{c0:1.45,c1:.00017,', 'gt:{c0:1.66,c1:.00027,'),
     ('Speeds come from a model of corner radius, lateral g and acceleration and braking limits, not real telemetry.',
      'Speeds come from a model of the radius of a minimum-curvature racing line within the track width, lateral g and acceleration and braking limits, not real telemetry.'),
+    # オンボード視点で画面に重ねる赤いノーズとヘイロー (コックピットの枠) は出さない
+    ("cock.visible=v=='on';", 'cock.visible=false;'),
 ]
 for a, b in REPL:
     n = tpl.count(a)

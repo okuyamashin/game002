@@ -339,7 +339,7 @@ for(const ev of['pointerup','pointercancel','lostpointercapture'])go.addEventLis
 go.addEventListener('contextmenu',e=>e.preventDefault());
 const RATES=[.1,.25,.5,.75,1,1.5,2,3,5];
 function seg(id,fn){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;for(const x of $(id).children)x.setAttribute('aria-pressed',x===b);fn(b.dataset.v)})}
-function applyView(v){view=v;cock.visible=v=='on';carObj.visible=v!='on';$('hint').style.display=v=='top'?'block':'none';scene.fog.density=v=='top'?.00018:(v=='chase'?.0009:.0011)}
+function applyView(v){view=v;cock.visible=false;carObj.visible=v!='on';$('hint').style.display=v=='top'?'block':'none';scene.fog.density=v=='top'?.00018:(v=='chase'?.0009:.0011)}
 seg('car',setCar);seg('view',applyView);
 $('rate').oninput=e=>{rate=RATES[+e.target.value];$('rv').textContent=rate+'×'};
 $('pp').onclick=()=>{paused=!paused;$('pp').textContent=paused?'Resume':'Pause'};
