@@ -17,7 +17,8 @@ PHOTO_JS = """// ---------- aerial photo (real-data page only) ----------
 const PHOTO=""" + json.dumps(PHOTO) + """;
 const STRIP=""" + json.dumps(STRIP) + """;
 const TERRAIN=""" + (here / 'terrain.json').read_text().strip() + """;
-let terObj=null,roadMs=null,photoObj=null,photoTex=null,stripTex=null,surf='photo';
+const BLD=""" + (here / 'buildings.json').read_text().strip() + """;
+let terObj=null,roadMs=null,photoObj=null,photoTex=null,stripTex=null,decoObj=null,surf='photo';
 // 路面の帯: 道幅の外 (縁石の外側 W/2+1.5 m から先) は傾けずに水平に伸ばし、少しずつ下げる
 const CW_EDGE=W/2+1.5;
 function corr(i,o){if(Math.abs(o)<=CW_EDGE)return edge(i,o);const sg=Math.sign(o),e=Math.abs(o)-CW_EDGE,p=edge(i,sg*CW_EDGE).addScaledVector(R[i],sg*e);p.y-=0.06*e;return p}
@@ -56,6 +57,26 @@ void main(){vec3 d=normalize(vDir);float h=d.y,s=max(dot(d,sun),0.);
  // いつもカメラの位置に置く (位置だけ合わせ、向きはそのまま)
  m.frustumCulled=false;m.renderOrder=-1;m.onBeforeRender=(r,sc,c)=>{m.matrixWorld.setPosition(new THREE.Vector3().setFromMatrixPosition(c.matrixWorld));m.modelViewMatrix.multiplyMatrices(c.matrixWorldInverse,m.matrixWorld)};
  return m}
+// ---------- buildings (OSM の輪郭 + 推定の高さ) ----------
+// 地面 (TERRAIN の格子) の外にかかる建物は建てない。足元は輪郭の角の地面のいちばん低い所、屋根はいちばん高い所 + 高さ (高さは実際の値のまま。地形の強調はしない)
+function makeBuildings(terrainAt){
+ const g=new THREE.Group(),lp=[],fp=[];
+ const L=(a,b)=>lp.push(a.x,a.y,a.z,b.x,b.y,b.z),F=(...v)=>{for(const q of v)fp.push(q.x,q.y,q.z)};
+ const D=TERRAIN,inside=([x,z])=>x>=D.x0&&x<=D.x0+D.nx*D.g&&z>=D.z0&&z<=D.z0+D.nz*D.g;
+ for(const b of BLD.b){if(!b.p.every(inside))continue;const P=b.p,n=P.length;let lo=1e9,hi=-1e9;for(const[x,z]of P){const y=terrainAt(x,z);lo=Math.min(lo,y);hi=Math.max(hi,y)}
+  const y0=lo-.5,y1=hi+b.h,B=P.map(([x,z])=>new THREE.Vector3(x,y0,z)),Tp=P.map(([x,z])=>new THREE.Vector3(x,y1,z));
+  for(let k=0;k<n;k++){const j=(k+1)%n;L(B[k],B[j]);L(Tp[k],Tp[j]);L(B[k],Tp[k]);F(B[k],B[j],Tp[j],B[k],Tp[j],Tp[k])}
+  for(const t of THREE.ShapeUtils.triangulateShape(P.map(([x,z])=>new THREE.Vector2(x,z)),[]))F(Tp[t[0]],Tp[t[1]],Tp[t[2]])}
+ // 観覧車: 輪郭の長い辺の向きに立つ輪。スポーク 24 本と、足 2 本
+ const W2=BLD.wheel;if(W2){const ax=new THREE.Vector3(W2.ax,0,W2.az),up=new THREE.Vector3(0,1,0),base=terrainAt(W2.x,W2.z),c=new THREE.Vector3(W2.x,base+W2.r+3,W2.z);
+  const pt=t=>c.clone().addScaledVector(ax,Math.cos(t)*W2.r).addScaledVector(up,Math.sin(t)*W2.r);
+  for(let k=0;k<48;k++){const t=k/48*Math.PI*2,t2=(k+1)/48*Math.PI*2;L(pt(t),pt(t2));if(k%2==0){L(c,pt(t));const q=pt(t);L(q,q.clone().add(new THREE.Vector3(0,-2.5,0)))}}
+  const foot=new THREE.Vector3(W2.x,base,W2.z);L(c,foot.clone().addScaledVector(ax,W2.r*.55));L(c,foot.clone().addScaledVector(ax,-W2.r*.55))}
+ const gl=new THREE.BufferGeometry();gl.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));
+ g.add(new THREE.LineSegments(gl,new THREE.LineBasicMaterial({color:0xffe2c4,transparent:true,opacity:.6})));
+ const gf=new THREE.BufferGeometry();gf.setAttribute('position',new THREE.Float32BufferAttribute(fp,3));
+ g.add(new THREE.Mesh(gf,new THREE.MeshBasicMaterial({color:0x3a3140,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})));
+ return g}
 function addPhoto(){
  if(!photoTex){photoTex=new THREE.TextureLoader().load(PHOTO.src);photoTex.anisotropy=ren.capabilities.getMaxAnisotropy()}
  // 夕暮れの空に合わせて暖かい色味に。線が上に見えるよう面は少し奥へ (polygonOffset)
@@ -70,6 +91,10 @@ function addPhoto(){
  for(let a=0;a<nx;a++)for(let b=0;b<nz;b++){const p=a*(nz+1)+b,q=p+nz+1;idx.push(p,p+1,q,p+1,q+1,q)}
  const gt=new THREE.BufferGeometry();gt.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));gt.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));gt.setIndex(idx);
  grp.add(new THREE.Mesh(gt,mat()));
+ // 地面の高さ (この格子を双一次補間)。建物の足元に使う
+ const terrainAt=(x,z)=>{const fa=Math.min(nx-1e-6,Math.max(0,(x-D.x0)/D.g)),fb=Math.min(nz-1e-6,Math.max(0,(z-D.z0)/D.g)),a=Math.floor(fa),b=Math.floor(fb),u=fa-a,v=fb-b,
+  Y=(a2,b2)=>pos[(a2*(nz+1)+b2)*3+1];return(Y(a,b)*(1-u)+Y(a+1,b)*u)*(1-v)+(Y(a,b+1)*(1-u)+Y(a+1,b+1)*u)*v};
+ grp.add(makeBuildings(terrainAt));
  // 路面と両側: コース沿いの高解像度写真 (STRIP) を、中心線から ±half m の帯に貼る
  if(!stripTex){stripTex=new THREE.TextureLoader().load(STRIP.src);stripTex.anisotropy=ren.capabilities.getMaxAnisotropy()}
  const S=STRIP,OS=[-S.half,-12,-CW_EDGE,-W/2,-4,-2,0,2,4,W/2,CW_EDGE,12,S.half],rp=[],ru=[],ap=[],au=[];
@@ -88,7 +113,7 @@ function addPhoto(){
  grp.add(makeSky());
  photoObj=grp;world.add(grp);setSurf(surf)}
 function setSurf(v){surf=v;if(photoObj)photoObj.visible=v=='photo';if(terObj)terObj.visible=v!='photo';if(roadMs)roadMs.visible=v!='photo';
- scene.fog.color.set(v=='photo'?DUSK_FOG:0x04060b);scene.fog.density=fogD(view)}
+ if(decoObj)decoObj.visible=v!='photo';scene.fog.color.set(v=='photo'?DUSK_FOG:0x04060b);scene.fog.density=fogD(view)}
 """
 
 REPL = [
@@ -110,6 +135,13 @@ REPL = [
      'Speeds come from a model of the radius of a minimum-curvature racing line within the track width, lateral g and acceleration and braking limits, not real telemetry.'),
     # オンボード視点で画面に重ねる赤いノーズとヘイロー (コックピットの枠) は出さない
     ("cock.visible=v=='on';", 'cock.visible=false;'),
+    # ラップタイマー: Saira Condensed は数字の幅がそろっておらず (tabular-nums も効かない)、右寄せの表示が毎フレーム左右に揺れる。
+    # 1 文字ずつ同じ幅の枠に入れて固定長にする (数字 0.52em、「:」と「.」は 0.24em)
+    ('#lap .s{font-size:14px;', '#lap .t span{display:inline-block;width:.52em;text-align:center}#lap .t span.p{width:.24em}#lap .s{font-size:14px;'),
+    ("$('lt').textContent=fmt(lapT);", "setLT(fmt(lapT));"),
+    ('function fmt(t){', "function setLT(str){const el=$('lt');if(el.childElementCount!=str.length||el.dataset.n!=str.length){el.textContent='';for(const ch of str){const sp=document.createElement('span');el.appendChild(sp)}el.dataset.n=str.length}\n for(let k=0;k<str.length;k++){const sp=el.children[k],ch=str[k];if(sp.textContent!=ch){sp.textContent=ch;sp.className=/[0-9]/.test(ch)?'':'p'}}}\nfunction fmt(t){"),
+    # 飾り (観覧車とスタンド) は Photo のときは出さない。Photo では OSM の位置に本物の観覧車を建てる
+    ("world.add(segs(deco,0xa06ad8,.8));", "decoObj=segs(deco,0xa06ad8,.8);decoObj.visible=surf!='photo';world.add(decoObj);"),
     # 霧の濃さは Ground の切り替え (写真のときは薄く) も考えて決める
     ("scene.fog.density=v=='top'?.00018:(v=='chase'?.0009:.0011)}", 'scene.fog.density=fogD(v)}'),
     # 立体交差の橋脚: 近似モデルは交差点の前後 5 点 (約 9 m) だけ柱を立てなかったが、実データは斜めに交差するので
@@ -125,7 +157,7 @@ REPL = [
     ('world.add(segs(ter,0,1));', 'terObj=segs(ter,0,1);world.add(terObj);addPhoto();'),
     ("seg('car',setCar);seg('view',applyView);", "seg('car',setCar);seg('view',applyView);seg('surf',setSurf);"),
     ('Elevation and banking are shown exaggerated 4×.',
-     'Elevation and banking are shown exaggerated 4×. Aerial photo: GSI seamless photo (Geospatial Information Authority of Japan).'),
+     'Elevation and banking are shown exaggerated 4×. Aerial photo: GSI seamless photo (Geospatial Information Authority of Japan). Building outlines are from OpenStreetMap; their heights are estimates from type, name and size.'),
 ]
 for a, b in REPL:
     n = tpl.count(a)
