@@ -56,6 +56,7 @@ td.dh{width:96px;padding:0 2px}
 #help{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:1;font-size:11px;color:#1d2a33;background:rgba(255,255,255,.6);padding:2px 10px;border-radius:10px;pointer-events:none;white-space:nowrap}
 #credit{position:fixed;right:8px;bottom:6px;z-index:1;font-size:10px;color:#1d2a33;background:rgba(255,255,255,.55);padding:1px 6px;border-radius:6px}
 #credit a{color:inherit}
+body.wire #help,body.wire #credit{color:var(--dim);background:rgba(10,15,21,.7)}
 #ov{position:fixed;inset:0;z-index:5;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.5)}
 #ov .pan{position:static;max-width:min(560px,92vw);padding:18px 20px;max-height:86vh;overflow:auto}
 #ov h2{margin:0 0 8px;font-size:17px}
@@ -86,7 +87,7 @@ td.dh{width:96px;padding:0 2px}
     <button data-course="Old" aria-pressed="true">Old</button><button data-course="New" aria-pressed="false">New</button>
   </div>
   <div class="seg" role="group" aria-label="地面">
-    <button data-skin="map" aria-pressed="true">地図</button><button data-skin="photo" aria-pressed="false">写真</button>
+    <button data-skin="map" aria-pressed="true">地図</button><button data-skin="photo" aria-pressed="false">写真</button><button data-skin="wire" aria-pressed="false">線</button>
   </div>
   <div class="seg" role="group" aria-label="高さの強調">
     <button data-ex="1" aria-pressed="true">高さ ×1</button><button data-ex="2" aria-pressed="false">×2</button><button data-ex="3" aria-pressed="false">×3</button>
@@ -265,6 +266,75 @@ gMat.map = texMap;
 function applyHeights() {
   for (let k = 0; k < nV; k++) gPos[k * 3 + 1] = (HH[k] - H0) * EX;
   gGeo.attributes.position.needsUpdate = true; gGeo.computeVertexNormals();
+  if (skin === 'wire') buildWire();
+}
+
+// ---------- 線 (ワイヤーフレーム) 表示 ----------
+// 地面は背景と同じ暗い色で塗って奥の線を隠し、その上に地形の格子と OSM の輪郭を線で引く
+let skin = 'map';
+const NIGHT = new THREE.Color('#05080c');
+const gMatWire = new THREE.MeshBasicMaterial({ color: NIGHT, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
+const wireGroup = new THREE.Group(); wireGroup.visible = false; scene.add(wireGroup);
+let gridLines = null;
+const WIRE_STEP = 4;  // 格子は 4 区画 (24 m) おき
+const WIRE = [        // [地物, 色, 閉じた輪郭か]
+  ['outline', '#9fb3c2', true], ['wood', '#3f7a4a', true], ['driving_range', '#5fbf6a', true], ['rough', '#5f8f5a', true],
+  ['fairway', '#5fd06a', true], ['tee', '#d6ecf5', true], ['green', '#b4ff7a', true], ['bunker', '#f2dc9a', true],
+  ['water', '#4aa8ff', true], ['building', '#c0a890', true], ['path', '#8a8478', false], ['cartpath', '#8a8478', false], ['road', '#a6a6a6', false],
+];
+function segsOn(polys, closed, lift, step = 2) {
+  // 輪郭を step m おきに切って地面の高さに沿わせた線分の列
+  const out = [];
+  for (const raw of polys) {
+    const pts = raw.map(p => [p[0] / 10, p[1] / 10]);
+    if (closed && (pts[0][0] !== pts[pts.length - 1][0] || pts[0][1] !== pts[pts.length - 1][1])) pts.push(pts[0]);
+    let px = null, pz, py;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [ax, az] = pts[k], [bx, bz] = pts[k + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step));
+      for (let i = (k ? 1 : 0); i <= n; i++) {
+        const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n, y = Y(x, z) + lift;
+        if (px !== null) out.push(px, py, pz, x, y, z);
+        px = x; py = y; pz = z;
+      }
+    }
+  }
+  return new Float32Array(out);
+}
+function lineSegs(arr, color, opacity) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity }));
+}
+function buildWire() {
+  wireGroup.children.forEach(o => { o.geometry.dispose(); o.material.dispose(); });
+  wireGroup.clear();
+  // 地形の格子: メッシュの頂点をそのまま結ぶ (東西の線と南北の線)
+  const g = [], w = NX + 1, yAt = k => (HH[k] - H0) * EX + 0.2;
+  for (let j = 0; j <= NZ; j += WIRE_STEP) for (let i = 0; i < NX; i++) {
+    const a = j * w + i; g.push(T.x0 + i * G, yAt(a), T.z0 + j * G, T.x0 + (i + 1) * G, yAt(a + 1), T.z0 + j * G);
+  }
+  for (let i = 0; i <= NX; i += WIRE_STEP) for (let j = 0; j < NZ; j++) {
+    const a = j * w + i; g.push(T.x0 + i * G, yAt(a), T.z0 + j * G, T.x0 + i * G, yAt(a + w), T.z0 + (j + 1) * G);
+  }
+  gridLines = lineSegs(new Float32Array(g), '#2b6f8c', 0.6); wireGroup.add(gridLines);
+  // OSM の輪郭
+  for (const [key, col, closed] of WIRE) {
+    const polys = C.features[key]; if (!polys) continue;
+    wireGroup.add(lineSegs(segsOn(polys, closed, 0.6), col, key === 'wood' || key === 'outline' ? 0.7 : 1));
+  }
+}
+function setSkin(name) {
+  skin = name;
+  const wire = name === 'wire';
+  ground.material = wire ? gMatWire : gMat;
+  wireGroup.visible = wire;
+  if (wire && !wireGroup.children.length) buildWire();
+  const bg = wire ? NIGHT : SKY;
+  scene.background = bg; scene.fog.color = bg;
+  document.body.classList.toggle('wire', wire);
+  if (!wire) {
+    const photo = name === 'photo';
+    gMat.map = photo ? texPhoto : texMap; gGeo.setAttribute('uv', new THREE.BufferAttribute(photo ? uvPhoto : uvMap, 2)); gMat.needsUpdate = true;
+  }
 }
 
 // ---------- ホールの線・旗 ----------
@@ -554,10 +624,9 @@ function setCourse(c, keepNo) {
 // ---------- UI ----------
 document.querySelectorAll('[data-course]').forEach(b => b.onclick = () => { tourOn = false; stopFly(); setCourse(b.dataset.course, cur && cur.no); viewOverview(); });
 document.querySelectorAll('[data-skin]').forEach(b => b.onclick = () => {
-  const photo = b.dataset.skin === 'photo';
+  const name = b.dataset.skin;
   document.querySelectorAll('[data-skin]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-  const set = () => { gMat.map = photo ? texPhoto : texMap; gGeo.setAttribute('uv', new THREE.BufferAttribute(photo ? uvPhoto : uvMap, 2)); gMat.needsUpdate = true; };
-  photo ? loadPhoto(set) : set();
+  name === 'photo' ? loadPhoto(() => setSkin(name)) : setSkin(name);
 });
 document.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => {
   EX = +b.dataset.ex; document.querySelectorAll('[data-ex]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
@@ -598,6 +667,8 @@ function loop(now) {
     }
     placeCam();
   }
+  // 線の表示: 遠くから見るほど地形の格子を薄くして、コースの輪郭を目立たせる
+  if (gridLines && wireGroup.visible) gridLines.material.opacity = Math.max(0.12, Math.min(0.6, 0.6 * 700 / (fly ? 150 : orb.dist)));
   R.render(scene, cam);
   requestAnimationFrame(loop);
 }
