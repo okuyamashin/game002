@@ -25,6 +25,10 @@ REPL = [
      'Speeds come from a model of the radius of a minimum-curvature racing line within the track width, lateral g and acceleration and braking limits, not real telemetry.'),
     # オンボード視点で画面に重ねる赤いノーズとヘイロー (コックピットの枠) は出さない
     ("cock.visible=v=='on';", 'cock.visible=false;'),
+    # 立体交差の橋脚: 近似モデルは交差点の前後 5 点 (約 9 m) だけ柱を立てなかったが、実データは斜めに交差するので
+    # 下の道路が橋の下を長く横切り、道路の真ん中に柱が立つ。柱の足元が下の道路 (中心線から W/2+3 m 以内) にかかるときは立てない
+    ('if(Math.abs(d)>5){const g0=b.clone();',
+     'if((()=>{for(let k=-80;k<=80;k++){const j=(T.under+k+N)%N,dx=T.x[j]-b.x,dz=T.z[j]-b.z;if(dx*dx+dz*dz<(W/2+3)**2)return false}return true})()){const g0=b.clone();'),
 ]
 for a, b in REPL:
     n = tpl.count(a)

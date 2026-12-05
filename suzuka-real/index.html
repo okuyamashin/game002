@@ -224,7 +224,7 @@ function build(){
    misc.add(p0,p1);misc.add(pa,pb);misc.add(pb,pc);misc.add(pc,pd);misc.add(pd,pa);for(let s2=0;s2<m/100;s2++){const yy=1.5+s2*.3;misc.add(edge(i,o-.4*side,yy),edge(i,o+.4*side,yy))}}}
  // bridge at crossover
  const br=L();{const ov=T.over;for(let d=-16;d<=16;d++){const i=(ov+d+N)%N;for(const o of[-W/2-1,W/2+1]){const t=edge(i,o,1.1),b=edge(i,o,0);br.add(b,t);if(d<16)br.add(t,edge(i+1,o,1.1));
-   if(d%3==0){const gnd=nearestHeight(b.x,b.z,9).h;const f=b.clone();f.y-=1.6;br.add(b,f);if(Math.abs(d)>5){const g0=b.clone();g0.y=gnd;br.add(f,g0)}}}
+   if(d%3==0){const gnd=nearestHeight(b.x,b.z,9).h;const f=b.clone();f.y-=1.6;br.add(b,f);if((()=>{for(let k=-80;k<=80;k++){const j=(T.under+k+N)%N,dx=T.x[j]-b.x,dz=T.z[j]-b.z;if(dx*dx+dz*dz<(W/2+3)**2)return false}return true})()){const g0=b.clone();g0.y=gnd;br.add(f,g0)}}}
    if(d%3==0)br.add(edge(i,-W/2-1,-1.6),edge(i,W/2+1,-1.6))}}
  // terrain
  let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(let i=0;i<N;i++){x0=Math.min(x0,T.x[i]);x1=Math.max(x1,T.x[i]);z0=Math.min(z0,T.z[i]);z1=Math.max(z1,T.z[i])}
