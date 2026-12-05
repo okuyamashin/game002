@@ -119,7 +119,9 @@ _, ci, cj = best
 under, over = (ci, cj) if Y[ci] < Y[cj] else (cj, ci)
 
 out = {'ds': round(DS, 5), 'x': [round(v, 1) for v in X], 'z': [round(v, 1) for v in Z], 'y': [round(v, 2) for v in Y],
-       'r': [round(v, 2) for v in roll], 'k': [round(v, 5) for v in KR], 'c': corners, 'under': under, 'over': over}
+       'r': [round(v, 2) for v in roll], 'k': [round(v, 5) for v in KR], 'c': corners, 'under': under, 'over': over,
+       # 平面座標 → 緯度経度の換算 (lon = lon0 + x/kx, lat = lat0 - z/kz)。航空写真を貼るときに使う
+       'geo': {'lat0': lat0, 'lon0': lon0, 'kx': kx, 'kz': kz}}
 (here / 'track_real.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 print('N', N, 'ds %.4f' % DS, 'crossing under s=%.0f (y %.1f) over s=%.0f (y %.1f) gap %.1f m' % (under * DS, Y[under], over * DS, Y[over], Y[over] - Y[under]))
 for c in corners:

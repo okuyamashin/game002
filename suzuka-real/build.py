@@ -6,6 +6,38 @@ here = Path(__file__).resolve().parent
 tpl = (here.parent / 'suzuka-wire/tpl.html').read_text(encoding='utf-8')
 data = (here / 'track_real.json').read_text(encoding='utf-8').strip()
 
+import base64, json
+# 航空写真: 国土地理院 シームレス空中写真 (地理院タイル seamlessphoto)、ズーム 17 の 12×8 枚をつないだもの (aerial.jpg)
+PHOTO = {'z': 17, 'x0': 115240, 'y0': 51983, 'w': 3072, 'h': 2048,
+         'src': 'data:image/jpeg;base64,' + base64.b64encode((here / 'aerial.jpg').read_bytes()).decode()}
+PHOTO_JS = """// ---------- aerial photo (real-data page only) ----------
+const PHOTO=""" + json.dumps(PHOTO) + """;
+const TERRAIN=""" + (here / 'terrain.json').read_text().strip() + """;
+let terObj=null,roadMs=null,photoObj=null,photoTex=null,surf='photo';
+function photoUV(x,z){const g=T.geo,n=2**PHOTO.z*256,lon=g.lon0+x/g.kx,lat=g.lat0-z/g.kz;
+ const px=(lon+180)/360*n-PHOTO.x0*256,py=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n-PHOTO.y0*256;return[px/PHOTO.w,1-py/PHOTO.h]}
+function addPhoto(){
+ if(!photoTex){photoTex=new THREE.TextureLoader().load(PHOTO.src);photoTex.anisotropy=ren.capabilities.getMaxAnisotropy()}
+ // 夜の配色に合わせて暗めに。線が上に見えるよう面は少し奥へ (polygonOffset)
+ const mat=()=>new THREE.MeshBasicMaterial({map:photoTex,color:0x8f9aa6,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2});
+ const grp=new THREE.Group();
+ // 地面: 国土地理院 DEM の 12 m 格子 (terrain.json)。コースからの高さの差を、コースの近くは実際のまま (1 倍)、
+ // 200 m 離れるとコースと同じ EX 倍になるよう少しずつ強める (近くまで EX 倍にすると切り通しが深い谷に見えるため)。
+ // コースから W/2+G m 以内は路面より少し下に沈めて、面が路面にかぶらないようにする
+ const D=TERRAIN,nx=D.nx,nz=D.nz,R0=W/2+D.g,pos=[],uv=[],idx=[];
+ for(let a=0;a<=nx;a++)for(let b=0;b<=nz;b++){const k=a*(nz+1)+b,x=D.x0+a*D.g,z=D.z0+b*D.g;const i=D.near[k],d=D.dist[k],t=Math.min(1,Math.max(0,(d-R0)/(200-R0))),f=1+(EX-1)*t*t*(3-2*t);let y=H(i)+(D.h[k]/10-T.y[i])*f;if(d<=R0)y=Math.min(y,H(i)-0.6);pos.push(x,y,z);uv.push(...photoUV(x,z))}
+ for(let a=0;a<nx;a++)for(let b=0;b<nz;b++){const p=a*(nz+1)+b,q=p+nz+1;idx.push(p,p+1,q,p+1,q+1,q)}
+ const gt=new THREE.BufferGeometry();gt.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));gt.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));gt.setIndex(idx);
+ grp.add(new THREE.Mesh(gt,mat()));
+ // 路面: コースの面に、その場所の写真を貼る
+ const rp=[],ru=[];for(let i=0;i<N;i++){const j=(i+1)%N,a=edge(i,-W/2),b=edge(i,W/2),c=edge(j,-W/2),d=edge(j,W/2);
+  for(const v of[a,b,c,b,d,c]){rp.push(v.x,v.y,v.z);ru.push(...photoUV(v.x,v.z))}}
+ const gr=new THREE.BufferGeometry();gr.setAttribute('position',new THREE.Float32BufferAttribute(rp,3));gr.setAttribute('uv',new THREE.Float32BufferAttribute(ru,2));
+ const rm=new THREE.Mesh(gr,mat());rm.material.side=THREE.DoubleSide;grp.add(rm);
+ photoObj=grp;world.add(grp);setSurf(surf)}
+function setSurf(v){surf=v;if(photoObj)photoObj.visible=v=='photo';if(terObj)terObj.visible=v!='photo';if(roadMs)roadMs.visible=v!='photo'}
+"""
+
 REPL = [
     ('<title>Suzuka Wireframe Onboard</title>', '<title>Suzuka Wireframe Onboard (real data)</title>'),
     ('https://okuyamashin.github.io/game002/suzuka-wire/"', 'https://okuyamashin.github.io/game002/suzuka-real/"'),
@@ -29,6 +61,16 @@ REPL = [
     # 下の道路が橋の下を長く横切り、道路の真ん中に柱が立つ。柱の足元が下の道路 (中心線から W/2+3 m 以内) にかかるときは立てない
     ('if(Math.abs(d)>5){const g0=b.clone();',
      'if((()=>{for(let k=-80;k<=80;k++){const j=(T.under+k+N)%N,dx=T.x[j]-b.x,dz=T.z[j]-b.z;if(dx*dx+dz*dz<(W/2+3)**2)return false}return true})()){const g0=b.clone();'),
+    # ---- 航空写真 (Ground: Wire / Photo の切り替え) ----
+    (' <div class="row opt"><span>Speed</span>',
+     ' <div class="row opt"><span>Ground</span><div class="seg" id="surf"><button data-v="wire">Wire</button><button data-v="photo" aria-pressed="true">Photo</button></div></div>\n'
+     ' <div class="row opt"><span>Speed</span>'),
+    ('function build(){', PHOTO_JS + 'function build(){'),
+    ('world.add(ms)}', 'roadMs=ms;world.add(ms)}'),
+    ('world.add(segs(ter,0,1));', 'terObj=segs(ter,0,1);world.add(terObj);addPhoto();'),
+    ("seg('car',setCar);seg('view',applyView);", "seg('car',setCar);seg('view',applyView);seg('surf',setSurf);"),
+    ('Elevation and banking are shown exaggerated 4×.',
+     'Elevation and banking are shown exaggerated 4×. Aerial photo: GSI seamless photo (Geospatial Information Authority of Japan).'),
 ]
 for a, b in REPL:
     n = tpl.count(a)
