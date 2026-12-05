@@ -361,46 +361,49 @@ function cornerInfo(i){let cur='',next=null;
  return{cur,next}}
 // ---------- video sync mode ----------
 // song time -> lap time (ideal-profile seconds) by piecewise-linear cue points; lap time -> track distance by inverting TI.
-const DEFAULT_CUES=`# 秒     区間名(歌詞だけの行は -)   # 歌詞  ※「推定」は声の切れ目から割り出せなかった行
+const DEFAULT_CUES=`# 秒     区間名(歌詞だけの行は -)   # 歌詞  ※秒数は音声認識(Whisper)の単語時刻から。誤差は ±0.5 秒くらい
 0        スタート                   # (イントロ: スタートラインで待機)
 7.18     スタート               # Green light! Here we go!
-11.47    -                  # Main straight, let it roll!
-13.89    1コーナー              # Turn one, cut it right,
-17.0     2コーナー              # Turn two, hold it tight.  (推定)
-20.09    -                  # Keep that grip, stay low,  (推定)
-23.2     -                  # Short straight, let it flow.  (推定)
-26.28    S字                 # Esses left, esses right,
-30.41    -                  # Snake uphill, ride it light.  (推定)
-37.81    逆バンク               # Reverse bank, off-camber slide,
-40.65    ダンロップ              # Dunlop rising, up we ride.  (推定)
-45.2     -                  # Keep it planted, hold that line,  (推定)
-49.45    -                  # Short straight, now it's time.
-53.49    デグナー1              # Degner one, snap that wheel,  (推定)
-55.95    デグナー2              # Degner two, trust the feel.  (推定)
-59.01    -                  # Keep it clean, don't drift wide,
-62.5     立体交差下              # Under the bridge, figure-eight ride,  (推定)
-65.91    -                  # Get set! There's nowhere to hide!  (推定)
-69.6     ヘアピン進入             # BRAKE! Hairpin! HOLD!
-73.32    ヘアピン立ち上がり          # NOW! Power out! GO!  (推定)
-75.79    200R               # Two hundred R, ride it wide,
-77.8     -                  # Keep that arc, let it glide.  (推定)
-79.9     -                  # Straight ahead, let it breathe,  (推定)
-81.9     -                  # Spoon's right there, don't overreach.  (推定)
-83.9     スプーン               # Easy in... hold that line.  (推定)
-85.9     -                  # Wait... wait... take your time.  (推定)
-87.94    バックストレート           # Unwind! Full throttle! FLY!
-94.04    -                  # Back straight. Open sky.
-98.76    -                  # Just the drums. And the ride.
-101.34   -                  # Flat out. Let it breathe.
-104.38   -                  # Next one's fast. Don't blink.
-106.65   130R               # One thirty R, hold it tight!
-110.41   シケイン進入             # Brake for the chicane, time it right!  (推定)
-115.4    シケイン               # Right, then left, snap, snap, snap!  (推定)
-121.02   最終コーナー             # Final corner, bring it back.  (推定)
-125.7    -                  # Get the power, stay in line,
-128.2    -                  # Main straight, one last climb,
-130.7    ゴール                # Cross the line! SUZUKA TIME!
-133.0    エンド                     # (最後の声が切れるところ)`;
+12.16    -                  # Main straight, let it roll!
+14.60    1コーナー              # Turn one, cut it right,
+15.88    2コーナー              # Turn two, hold it tight.
+17.12    -                  # Keep that grip, stay low,
+18.42    -                  # Short straight, let it flow.
+21.98    S字                 # Esses left, esses right,
+23.22    -                  # Snake uphill, ride it light.
+24.44    逆バンク               # Reverse bank, off-camber slide,
+29.46    ダンロップ              # Dunlop rising, up we ride.
+31.56    -                  # Keep it planted, hold that line,
+34.06    -                  # Short straight, now it's time.
+36.66    デグナー1              # Degner one, snap that wheel,
+39.02    デグナー2              # Degner two, trust the feel.
+41.46    -                  # Keep it clean, don't drift wide,
+43.90    立体交差下              # Under the bridge, figure-eight ride,
+46.06    -                  # Get set! There's nowhere to hide!
+49.48    ヘアピン進入             # BRAKE! Hairpin! HOLD!
+51.12    ヘアピン立ち上がり          # NOW! Power out! GO!
+51.42    -                  # bam, bam, bam, bam...  [アドリブ]
+69.50    200R               # Two hundred R, ride it wide,
+72.24    -                  # Keep that arc, let it glide.
+74.88    -                  # Straight ahead, let it breathe,
+77.26    -                  # Spoon's right there, don't overreach.
+79.52    スプーン               # Easy in... hold that line.
+82.16    -                  # Wait... wait... take your time.
+84.88    -                  # Unwind! Full throttle! FLY!
+87.72    バックストレート           # Back straight. Open sky.
+94.06    -                  # Just the drums. And the ride.
+98.88    -                  # Flat out. Let it breathe.
+103.16   -                  # Next one's fast. Don't blink.
+105.08   130R               # One thirty R, hold it tight!
+107.66   シケイン進入             # Brake for the chicane, time it right!
+110.08   シケイン               # Right, then left, snap, snap, snap!
+112.62   最終コーナー             # Final corner, bring it back.
+115.12   -                  # Get the power, stay in line,
+117.28   -                  # Main straight, one last climb,
+119.82   ゴール                # Cross the line! SUZUKA TIME!
+120.90   -                  # oh, oh, oh, oh...  [アドリブ]
+124.58   -                  # SUZUKA TIME!
+133.0    エンド                     # (Oh... SUZUKA TIME の後、最後の声が切れるところ)`;
 const VD={t:0,playing:false,audio:null,cues:[],end:null,rec:null,src:null};
 function anchors(){const C=n=>T.c.find(c=>c.n==n),bs=a=>{let i=a;while(i>0&&V[i-1]>V[i]+.004)i--;return i},vm=(a,b)=>{let m=a;for(let i=a;i<b;i++)if(V[i%N]<V[m%N])m=i;return m};
  return{スタート:0,'1コーナー':C('1コーナー').a,'2コーナー':C('2コーナー').a,S字:C('S字').a,逆バンク:C('逆バンク').a,ダンロップ:C('ダンロップ').a,デグナー1:C('デグナー1').a,デグナー2:C('デグナー2').a,
@@ -413,7 +416,7 @@ function parseCues(txt){const A=anchors(),out=[],errs=[];let end=null;
  for(let k=1;k<out.length;k++){if(out[k].t<=out[k-1].t)errs.push('秒数は上から順に増やしてください ('+out[k].t+')');if(out[k].lt<out[k-1].lt)errs.push('区間の順番が逆になっています ('+out[k].t+' 秒)')}
  return{cues:out,end,errs,lyr}}
 function applyCues(txt){const r=parseCues(txt);$('verr').textContent=r.errs.join(' / ');if(r.errs.length||!r.cues.length)return;VD.cues=r.cues;VD.end=r.end;VD.lyr=r.lyr.sort((a,b)=>a.t-b.t);
- try{localStorage.setItem('suzuka-cues2',txt)}catch(e){}$('vseek').max=String(vDur())}
+ try{localStorage.setItem('suzuka-cues3',txt)}catch(e){}$('vseek').max=String(vDur())}
 function vDur(){return VD.audio&&isFinite(VD.audio.duration)?VD.audio.duration:(VD.end||VD.cues[VD.cues.length-1].t+3)}
 function songToLap(t){const c=VD.cues;if(VD.end!=null)t=Math.min(t,VD.end);if(t<=c[0].t)return{lt:c[0].lt,k:0};
  for(let j=1;j<c.length;j++)if(t<=c[j].t){const u=(t-c[j-1].t)/(c[j].t-c[j-1].t);return{lt:c[j-1].lt+(c[j].lt-c[j-1].lt)*u,k:(c[j].lt-c[j-1].lt)/(c[j].t-c[j-1].t)}}
@@ -456,7 +459,7 @@ $('vrec').onclick=async()=>{
  vSeek(0);r.start(250);vSetPlay(true);$('vrec').textContent='録画を止める'};
 // for frame-by-frame export scripts: SUZUKA.seek(t) renders the frame at song time t
 window.SUZUKA={seek(t){VD.playing=false;vSeek(t);renderAt(performance.now(),true)},duration:()=>vDur(),clean(on){document.body.classList.toggle('clean',on!==false)}};
-function initCues(){let txt=DEFAULT_CUES;try{txt=localStorage.getItem('suzuka-cues2')||txt}catch(e){}$('vcue').value=txt;applyCues(txt);if(!VD.cues.length){$('vcue').value=DEFAULT_CUES;applyCues(DEFAULT_CUES)}VD.ready=true;tapLabel()}
+function initCues(){let txt=DEFAULT_CUES;try{txt=localStorage.getItem('suzuka-cues3')||txt}catch(e){}$('vcue').value=txt;applyCues(txt);if(!VD.cues.length){$('vcue').value=DEFAULT_CUES;applyCues(DEFAULT_CUES)}VD.ready=true;tapLabel()}
 // ---------- loop ----------
 let prev=performance.now(),acc=0;
 const tmp=new THREE.Vector3();
