@@ -1,7 +1,9 @@
 # OSM の建物の輪郭に推定の高さを付けて、ページの平面座標に変換する
-# 入力: raw/osm_buildings.json (航空写真の範囲の building / building:part / 観覧車), track_real.json
+# 入力: raw/osm_buildings.json (航空写真の範囲の building / building:part / 観覧車), raw/osm_grandstands.json (観客席 leisure=bleachers),
+#       track_real.json
 # 出力: buildings.json
 #   b: [{p: [[x, z], ...] (輪郭、m), h: 高さ (m、推定)}]   wheel: 観覧車 {x, z, ax, az (輪の面の向き), r (半径 m)}
+#   s: 観客席 [{p: 輪郭, d: 各頂点からコースの中心線までの距離 (m), n: 名前, roof: 屋根を付けるか}]
 # 高さは実データではない。OSM に高さや階数の情報がないため、名前と種類と面積から決める
 import json, math
 from pathlib import Path
@@ -51,14 +53,28 @@ for e in d['elements']:
         wheel = {'x': round(cx, 1), 'z': round(cz, 1), 'ax': round(ax, 4), 'az': round(az, 4), 'r': round(L / 2, 1)}
         continue
     if 'building' not in tags and 'building:part' not in tags: continue
+    if tags.get('leisure') == 'bleachers': continue   # 観客席は下で段々の形にする
     for g in rings:
         p = [xy(q) for q in g]
         if len(p) > 1 and p[0] == p[-1]: p = p[:-1]
         if len(p) < 3: continue
         out.append({'p': p, 'h': height(tags, p)})
 
+# 観客席: 輪郭の各頂点からコースまでの距離を付ける。ページでは、コースに近い辺から遠い辺へ段々に上がる形にする
+# メインストレートの V1 / V2 (メインスタンド) には屋根を付ける
+T = json.loads((here / 'track_real.json').read_text()); NT = len(T['x'])
+def dist(x, z): return min(math.hypot(T['x'][i] - x, T['z'][i] - z) for i in range(NT))
+stands = []
+for e in json.loads((here / 'raw/osm_grandstands.json').read_text())['elements']:
+    if e['type'] != 'way' or 'geometry' not in e: continue
+    p = [xy(q) for q in e['geometry']]
+    if len(p) > 1 and p[0] == p[-1]: p = p[:-1]
+    if len(p) < 3: continue
+    name = e.get('tags', {}).get('name', '')
+    stands.append({'p': p, 'd': [round(dist(x, z), 1) for x, z in p], 'n': name, 'roof': name in ('V1', 'V2')})
+
 (here / 'buildings.json').write_text(json.dumps({'source': 'OpenStreetMap (© OpenStreetMap contributors, ODbL); heights are estimates',
-                                                 'b': out, 'wheel': wheel}, ensure_ascii=False, separators=(',', ':')))
-print('buildings', len(out), 'wheel', wheel, 'bytes', (here / 'buildings.json').stat().st_size)
+                                                 'b': out, 'wheel': wheel, 's': stands}, ensure_ascii=False, separators=(',', ':')))
+print('buildings', len(out), 'stands', len(stands), 'wheel', wheel, 'bytes', (here / 'buildings.json').stat().st_size)
 from collections import Counter
 print(sorted(Counter(b['h'] for b in out).items()))

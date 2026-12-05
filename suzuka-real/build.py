@@ -77,6 +77,35 @@ function makeBuildings(terrainAt){
  const gf=new THREE.BufferGeometry();gf.setAttribute('position',new THREE.Float32BufferAttribute(fp,3));
  g.add(new THREE.Mesh(gf,new THREE.MeshBasicMaterial({color:0x3a3140,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})));
  return g}
+// 観客席 (OSM の leisure=bleachers): コースに近い辺の高さ 1.2 m から、遠い辺へ一定の傾きで上がる段々。
+// 上がる高さは奥行きの半分 (約 27°)、最大 14 m。席の列の線を 2 m おきに引く。メインスタンド (V1 / V2) には屋根を付ける
+function makeStands(terrainAt){
+ const g=new THREE.Group(),lp=[],fp=[],rp=[];
+ const V=(x,y,z)=>new THREE.Vector3(x,y,z),L=(a,b)=>lp.push(a.x,a.y,a.z,b.x,b.y,b.z),F=(...v)=>{for(const q of v)fp.push(q.x,q.y,q.z)};
+ for(const st of BLD.s||[]){const P=st.p,n=P.length,dv=st.d,d0=Math.min(...dv),d1=Math.max(...dv),dep=Math.max(1,d1-d0),slope=Math.min(dep*.5,14)/dep;
+  const front=P.filter((_,k)=>dv[k]<d0+3).map(([x,z])=>terrainAt(x,z)),g0=front.reduce((a,b)=>a+b,0)/front.length;
+  const top=P.map(([x,z],k)=>V(x,Math.max(g0+1.2+(dv[k]-d0)*slope,terrainAt(x,z)+1.2),z)),bot=P.map(([x,z])=>V(x,terrainAt(x,z)-.5,z));
+  for(let k=0;k<n;k++){const j=(k+1)%n;L(top[k],top[j]);L(bot[k],top[k]);F(bot[k],bot[j],top[j],bot[k],top[j],top[k])}
+  const tri=THREE.ShapeUtils.triangulateShape(P.map(([x,z])=>new THREE.Vector2(x,z)),[]);
+  for(const t of tri){F(top[t[0]],top[t[1]],top[t[2]]);
+   // 席の列: 三角形の中で、コースからの距離が 2 m おきの値になる線 (三角形の辺の上で距離を直線補間)
+   for(let lv=Math.ceil((d0+.5)/2)*2;lv<d1;lv+=2){const q=[];for(const[a,b]of[[t[0],t[1]],[t[1],t[2]],[t[2],t[0]]]){const da=dv[a],db=dv[b];
+     if((da-lv)*(db-lv)<0){const f=(lv-da)/(db-da);q.push(top[a].clone().lerp(top[b],f).add(V(0,.05,0)))}}
+    if(q.length==2)L(q[0],q[1])}}
+  // 屋根: 奥側の 6 割の上、いちばん高い席から 5 m 上に水平な板。奥の辺に柱
+  if(st.roof){const ym=Math.max(...top.map(v=>v.y))+5,cut=d0+dep*.4,rv=[];
+   for(let k=0;k<n;k++){const j=(k+1)%n,a=P[k],b=P[j];if(dv[k]>=cut)rv.push([a[0],a[1]]);
+    if((dv[k]-cut)*(dv[j]-cut)<0){const f=(cut-dv[k])/(dv[j]-dv[k]);rv.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f])}}
+   const R=rv.map(([x,z])=>V(x,ym,z));for(let k=0;k<R.length;k++)L(R[k],R[(k+1)%R.length]);
+   for(let k=0;k<n;k++)if(dv[k]>d1-3)L(top[k],V(P[k][0],ym,P[k][1]));
+   for(const t of THREE.ShapeUtils.triangulateShape(rv.map(([x,z])=>new THREE.Vector2(x,z)),[]))for(const q of t)rp.push(R[q].x,R[q].y,R[q].z)}}
+ const gl=new THREE.BufferGeometry();gl.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));
+ g.add(new THREE.LineSegments(gl,new THREE.LineBasicMaterial({color:0xffe2c4,transparent:true,opacity:.55})));
+ const gf=new THREE.BufferGeometry();gf.setAttribute('position',new THREE.Float32BufferAttribute(fp,3));
+ g.add(new THREE.Mesh(gf,new THREE.MeshBasicMaterial({color:0x4a3c4c,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})));
+ const gr=new THREE.BufferGeometry();gr.setAttribute('position',new THREE.Float32BufferAttribute(rp,3));
+ g.add(new THREE.Mesh(gr,new THREE.MeshBasicMaterial({color:0x2c2433,side:THREE.DoubleSide,transparent:true,opacity:.85,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})));
+ return g}
 function addPhoto(){
  if(!photoTex){photoTex=new THREE.TextureLoader().load(PHOTO.src);photoTex.anisotropy=ren.capabilities.getMaxAnisotropy()}
  // 夕暮れの空に合わせて暖かい色味に。線が上に見えるよう面は少し奥へ (polygonOffset)
@@ -95,6 +124,7 @@ function addPhoto(){
  const terrainAt=(x,z)=>{const fa=Math.min(nx-1e-6,Math.max(0,(x-D.x0)/D.g)),fb=Math.min(nz-1e-6,Math.max(0,(z-D.z0)/D.g)),a=Math.floor(fa),b=Math.floor(fb),u=fa-a,v=fb-b,
   Y=(a2,b2)=>pos[(a2*(nz+1)+b2)*3+1];return(Y(a,b)*(1-u)+Y(a+1,b)*u)*(1-v)+(Y(a,b+1)*(1-u)+Y(a+1,b+1)*u)*v};
  grp.add(makeBuildings(terrainAt));
+ grp.add(makeStands(terrainAt));
  // 路面と両側: コース沿いの高解像度写真 (STRIP) を、中心線から ±half m の帯に貼る
  if(!stripTex){stripTex=new THREE.TextureLoader().load(STRIP.src);stripTex.anisotropy=ren.capabilities.getMaxAnisotropy()}
  const S=STRIP,OS=[-S.half,-12,-CW_EDGE,-W/2,-4,-2,0,2,4,W/2,CW_EDGE,12,S.half],rp=[],ru=[],ap=[],au=[];
