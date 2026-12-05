@@ -1,0 +1,40 @@
+# sec    section            # lyric  (ONE LAP, ONE BEAT — SUZUKA (Var.3); times from OpenAI Whisper word timestamps)
+0        Start              # (intro: aerial fly-in, waiting on the grid)
+9.64     Start              # Green light! Here we go!
+11.14    -                  # Main straight, let it roll!
+12.46    -                  # Turn one, cut it right,
+13.54    -                  # Turn two, hold it tight.
+14.80    -                  # Keep that grip, stay low,
+15.98    -                  # Short straight, let it flow.
+17.40    Esses              # Esses left, esses right,
+18.50    -                  # Snake uphill, ride it light.
+19.64    -                  # Reverse bank, off-camber slide,
+22.12    Dunlop             # Dunlop rising, up we ride.
+24.44    -                  # Keep it planted, hold that line,
+26.58    -                  # Short straight, now it's time.
+29.24    Degner1            # Degner one, snap that wheel,
+30.36    -                  # Degner two, trust the feel.
+31.64    -                  # Keep it clean, don't drift wide,
+32.86    UnderBridge        # Under the bridge, figure-eight ride,
+34.10    -                  # Get set! There's nowhere to hide!
+36.90    HairpinBrake       # BRAKE! Hairpin! HOLD!
+38.12    -                  # NOW! Power out! GO!
+39.38    -                  # Two hundred R, ride it wide,
+40.94    -                  # Keep that arc, let it glide.
+42.20    -                  # Straight ahead, let it breathe,
+43.86    -                  # Spoon's right there, don't overreach.
+45.64    Spoon              # Easy in... hold that line.
+46.94    -                  # Wait... wait... take your time.
+48.24    -                  # Unwind! Full throttle! FLY!
+50.80    BackStraight       # Back straight. Open sky.
+53.30    -                  # Just the drums. And the ride.
+55.98    -                  # Flat out. Let it breathe.
+58.12    -                  # Next one's fast. Don't blink.
+59.66    130R               # One thirty R, hold it tight!
+61.50    -                  # Brake for the chicane, time it right!
+63.96    -                  # Right, then left, snap, snap, snap!
+65.92    FinalCorner        # Final corner, bring it back.
+67.14    -                  # Get the power, stay in line,
+68.38    -                  # Main straight, one last climb,
+69.66    Finish             # Cross the line! SUZUKA TIME!
+76.76    End                # (end of the song: the car runs on past the line until the music stops)

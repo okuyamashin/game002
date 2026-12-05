@@ -254,6 +254,27 @@ function makeAsphalt(){const n=512,cv=document.createElement('canvas');cv.width=
 const SUN=new THREE.Vector3(Math.sin(280*Math.PI/180)*Math.cos(3*Math.PI/180),Math.sin(3*Math.PI/180),-Math.cos(280*Math.PI/180)*Math.cos(3*Math.PI/180)).normalize();
 const DUSK_FOG=0xa8786c;
 function fogD(v){return(v=='top'?.00018:(v=='chase'?.0009:.0011))*(surf=='photo'?.55:1)}
+// Video モードの前奏: 車が走り出す前 (最初の Start の区切りから、車が動き出す区切りまで) は、
+// コース全体を上から回りながら車へ寄っていき、最後の 3 割で選んでいる視点 (オンボード / チェイス / 空撮) の位置に重ねてつなぐ
+let introOn=false,introC=null;const _qa=new THREE.Quaternion(),_qb=new THREE.Quaternion(),_v1=new THREE.Vector3(),_m4=new THREE.Matrix4();
+function introEnd(){const c=VD.cues;if(mode!='video'||!c||c.length<2)return 0;let t=0;for(const q of c){if(q.lt!=c[0].lt)break;t=q.t}return t}
+function introCam(A){const te=introEnd(),tt=vTime();
+ if(!(te>0&&tt<te)){if(introOn){introOn=false;scene.fog.density=fogD(view)}return}
+ introOn=true;
+ if(!introC){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,y=0;for(let i=0;i<N;i++){x0=Math.min(x0,T.x[i]);x1=Math.max(x1,T.x[i]);z0=Math.min(z0,T.z[i]);z1=Math.max(z1,T.z[i]);y+=H(i)}
+  introC={c:new THREE.Vector3((x0+x1)/2,y/N,(z0+z1)/2),r:Math.hypot(x1-x0,z1-z0)/2}}
+ const u=Math.min(1,tt/te),sm=x=>x<=0?0:x>=1?1:x*x*(3-2*x),k=sm(u/0.85),w=sm((u-0.7)/0.3);
+ // 終わりの姿勢 (ふだんの視点のカメラ) を覚えておく
+ // チェイスはふだん前の位置から少しずつ寄せるので、本来の位置をここで求める
+ let E=cam.position.clone();_qb.copy(cam.quaternion);
+ if(view=='chase'){E=at(sPos-11).p.clone();E.y+=4;const tg=at(sPos+18).p.clone();tg.y+=1;_m4.lookAt(E,tg,_v1.set(0,1,0));_qb.setFromRotationMatrix(_m4)}
+ // 回る: 中心はコース全体から車へ、距離は指数で縮める。向きは 1.25 周して、最後は車の真後ろ
+ const ctr=introC.c.clone().lerp(A.p,sm(u/0.8)),d=introC.r*1.6*Math.pow(70/(introC.r*1.6),k),ph=0.45+0.6*k,
+  th=Math.atan2(-A.fw.z,-A.fw.x)-(1-k)*Math.PI*2.5;
+ const P=new THREE.Vector3(ctr.x+d*Math.sin(ph)*Math.cos(th),ctr.y+d*Math.cos(ph),ctr.z+d*Math.sin(ph)*Math.sin(th));
+ _m4.lookAt(P,ctr,_v1.set(0,1,0));_qa.setFromRotationMatrix(_m4);
+ cam.position.copy(P).lerp(E,w);cam.quaternion.copy(_qa).slerp(_qb,w);
+ scene.fog.density=fogD('top')+(fogD(view)-fogD('top'))*w}
 function makeSky(){
  const m=new THREE.Mesh(new THREE.SphereGeometry(8000,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{sun:{value:SUN}},
   vertexShader:'varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -416,7 +437,7 @@ function build(){
  // car (for chase / top views)
  if(!carObj){const c=L(),bx=[[-.95,-2.6],[.95,-2.6],[.95,2.4],[-.95,2.4]];
   for(let q=0;q<4;q++){const a=bx[q],b=bx[(q+1)%4];for(const h of[.15,.7]){c.add(new THREE.Vector3(a[0],h,a[1]),new THREE.Vector3(b[0],h,b[1]))}c.add(new THREE.Vector3(a[0],.15,a[1]),new THREE.Vector3(a[0],.7,a[1]))}
-  c.add(new THREE.Vector3(0,.7,-2.6),new THREE.Vector3(0,1,.3));carObj=segs(c,0xff3340);scene.add(carObj)}
+  c.add(new THREE.Vector3(0,.7,-2.6),new THREE.Vector3(0,1,.3));carObj=segs(c,0xff3340)}
  buildCues();drawMap(true)}
 // cockpit overlay (onboard nose + halo), child of camera
 const cock=(()=>{const c=L(),v=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -530,49 +551,46 @@ function cornerInfo(i){let cur='',next=null;
  return{cur,next}}
 // ---------- video sync mode ----------
 // song time -> lap time (ideal-profile seconds) by piecewise-linear cue points; lap time -> track distance by inverting TI.
-const DEFAULT_CUES=`# sec    section            # lyric  (times from speech recognition word timestamps, about +/-0.5 s)
-0        Start              # (intro: waiting on the grid)
-7.18     Start              # Green light! Here we go!
-12.16    -                  # Main straight, let it roll!
-14.60    Turn1              # Turn one, cut it right,
-15.88    Turn2              # Turn two, hold it tight.
-17.12    -                  # Keep that grip, stay low,
-18.42    -                  # Short straight, let it flow.
-21.98    Esses              # Esses left, esses right,
-23.22    -                  # Snake uphill, ride it light.
-24.44    ReverseBank        # Reverse bank, off-camber slide,
-29.46    Dunlop             # Dunlop rising, up we ride.
-31.56    -                  # Keep it planted, hold that line,
-34.06    -                  # Short straight, now it's time.
-36.66    Degner1            # Degner one, snap that wheel,
-39.02    Degner2            # Degner two, trust the feel.
-41.46    -                  # Keep it clean, don't drift wide,
-43.90    UnderBridge        # Under the bridge, figure-eight ride,
-46.06    -                  # Get set! There's nowhere to hide!
-49.48    HairpinBrake       # BRAKE! Hairpin! HOLD!
-51.12    HairpinExit        # NOW! Power out! GO!
-51.42    -                  # bam, bam, bam, bam...  [ad-lib]
-69.50    200R               # Two hundred R, ride it wide,
-72.24    -                  # Keep that arc, let it glide.
-74.88    -                  # Straight ahead, let it breathe,
-77.26    -                  # Spoon's right there, don't overreach.
-79.52    Spoon              # Easy in... hold that line.
-82.16    -                  # Wait... wait... take your time.
-84.88    -                  # Unwind! Full throttle! FLY!
-87.72    BackStraight       # Back straight. Open sky.
-94.06    -                  # Just the drums. And the ride.
-98.88    -                  # Flat out. Let it breathe.
-103.16   -                  # Next one's fast. Don't blink.
-105.08   130R               # One thirty R, hold it tight!
-107.66   ChicaneBrake       # Brake for the chicane, time it right!
-110.08   Chicane            # Right, then left, snap, snap, snap!
-112.62   FinalCorner        # Final corner, bring it back.
-115.12   -                  # Get the power, stay in line,
-117.28   -                  # Main straight, one last climb,
-119.82   Finish             # Cross the line! SUZUKA TIME!
-120.90   -                  # oh, oh, oh, oh...  [ad-lib]
-124.58   -                  # SUZUKA TIME!
-133.0    End                # (after "Oh... SUZUKA TIME", where the last vocal ends)`;
+const DEFAULT_CUES=`# sec    section            # lyric  (ONE LAP, ONE BEAT — SUZUKA (Var.3); times from OpenAI Whisper word timestamps)
+0        Start              # (intro: aerial fly-in, waiting on the grid)
+9.64     Start              # Green light! Here we go!
+11.14    -                  # Main straight, let it roll!
+12.46    -                  # Turn one, cut it right,
+13.54    -                  # Turn two, hold it tight.
+14.80    -                  # Keep that grip, stay low,
+15.98    -                  # Short straight, let it flow.
+17.40    Esses              # Esses left, esses right,
+18.50    -                  # Snake uphill, ride it light.
+19.64    -                  # Reverse bank, off-camber slide,
+22.12    Dunlop             # Dunlop rising, up we ride.
+24.44    -                  # Keep it planted, hold that line,
+26.58    -                  # Short straight, now it's time.
+29.24    Degner1            # Degner one, snap that wheel,
+30.36    -                  # Degner two, trust the feel.
+31.64    -                  # Keep it clean, don't drift wide,
+32.86    UnderBridge        # Under the bridge, figure-eight ride,
+34.10    -                  # Get set! There's nowhere to hide!
+36.90    HairpinBrake       # BRAKE! Hairpin! HOLD!
+38.12    -                  # NOW! Power out! GO!
+39.38    -                  # Two hundred R, ride it wide,
+40.94    -                  # Keep that arc, let it glide.
+42.20    -                  # Straight ahead, let it breathe,
+43.86    -                  # Spoon's right there, don't overreach.
+45.64    Spoon              # Easy in... hold that line.
+46.94    -                  # Wait... wait... take your time.
+48.24    -                  # Unwind! Full throttle! FLY!
+50.80    BackStraight       # Back straight. Open sky.
+53.30    -                  # Just the drums. And the ride.
+55.98    -                  # Flat out. Let it breathe.
+58.12    -                  # Next one's fast. Don't blink.
+59.66    130R               # One thirty R, hold it tight!
+61.50    -                  # Brake for the chicane, time it right!
+63.96    -                  # Right, then left, snap, snap, snap!
+65.92    FinalCorner        # Final corner, bring it back.
+67.14    -                  # Get the power, stay in line,
+68.38    -                  # Main straight, one last climb,
+69.66    Finish             # Cross the line! SUZUKA TIME!
+76.76    End                # (end of the song: the car runs on past the line until the music stops)`;
 const VD={t:0,playing:false,audio:null,cues:[],end:null,rec:null,src:null};
 function anchors(){const C=n=>T.c.find(c=>c.n==n),bs=a=>{let i=a;while(i>0&&V[i-1]>V[i]+.004)i--;return i},vm=(a,b)=>{let m=a;for(let i=a;i<b;i++)if(V[i%N]<V[m%N])m=i;return m};
  return{Start:0,Turn1:C('Turn 1').a,Turn2:C('Turn 2').a,Esses:C('Esses').a,ReverseBank:C('Reverse Bank').a,Dunlop:C('Dunlop').a,Degner1:C('Degner 1').a,Degner2:C('Degner 2').a,
@@ -587,7 +605,7 @@ function parseCues(txt){const A=anchors(),out=[],errs=[];let end=null;
  for(let k=1;k<out.length;k++){if(out[k].t<=out[k-1].t)errs.push('Times must increase from top to bottom ('+out[k].t+')');if(out[k].lt<out[k-1].lt)errs.push('Sections are out of track order ('+out[k].t+' s)')}
  return{cues:out,end,errs,lyr}}
 function applyCues(txt){const r=parseCues(txt);$('verr').textContent=r.errs.join(' / ');if(r.errs.length||!r.cues.length)return;VD.cues=r.cues;VD.end=r.end;VD.lyr=r.lyr.sort((a,b)=>a.t-b.t);
- try{localStorage.setItem('suzuka-cues4',txt)}catch(e){}$('vseek').max=String(vDur())}
+ try{localStorage.setItem('suzuka-real-cues-var3-2',txt)}catch(e){}$('vseek').max=String(vDur())}
 function vDur(){return VD.audio&&isFinite(VD.audio.duration)?VD.audio.duration:(VD.end||VD.cues[VD.cues.length-1].t+3)}
 function songToLap(t){const c=VD.cues;if(VD.end!=null)t=Math.min(t,VD.end);if(t<=c[0].t)return{lt:c[0].lt,k:0};
  for(let j=1;j<c.length;j++)if(t<=c[j].t){const u=(t-c[j-1].t)/(c[j].t-c[j-1].t);return{lt:c[j-1].lt+(c[j].lt-c[j-1].lt)*u,k:(c[j].lt-c[j-1].lt)/(c[j].t-c[j-1].t)}}
@@ -630,7 +648,7 @@ $('vrec').onclick=async()=>{
  vSeek(0);r.start(250);vSetPlay(true);$('vrec').textContent='Stop recording'};
 // for frame-by-frame export scripts: SUZUKA.seek(t) renders the frame at song time t
 window.SUZUKA={seek(t){VD.playing=false;vSeek(t);renderAt(performance.now(),true)},duration:()=>vDur(),clean(on){document.body.classList.toggle('clean',on!==false)}};
-function initCues(){let txt=DEFAULT_CUES;try{txt=localStorage.getItem('suzuka-cues4')||txt}catch(e){}$('vcue').value=txt;applyCues(txt);if(!VD.cues.length){$('vcue').value=DEFAULT_CUES;applyCues(DEFAULT_CUES)}VD.ready=true;tapLabel()}
+function initCues(){let txt=DEFAULT_CUES;try{txt=localStorage.getItem('suzuka-real-cues-var3-2')||txt}catch(e){}$('vcue').value=txt;applyCues(txt);if(!VD.cues.length){$('vcue').value=DEFAULT_CUES;applyCues(DEFAULT_CUES)}VD.ready=true;tapLabel()}
 // ---------- loop ----------
 let prev=performance.now(),acc=0;
 const tmp=new THREE.Vector3();
@@ -678,6 +696,7 @@ function renderAt(now,still){const dt=still?0:Math.min(.05,(now-prev)/1000);prev
   cam.position.copy(e);cam.up.copy(upv);cam.lookAt(tg)}
  else if(view=='chase'){const B=at(sPos-11);const e=B.p.clone();e.y+=4;const tg=at(sPos+18).p;tg.y+=1;cam.position.lerp(e,.25);cam.up.set(0,1,0);cam.lookAt(tg)}
  else{const ctr=A.p;cam.position.set(ctr.x+orb.d*Math.sin(orb.ph)*Math.cos(orb.th),ctr.y+orb.d*Math.cos(orb.ph),ctr.z+orb.d*Math.sin(orb.ph)*Math.sin(orb.th));cam.up.set(0,1,0);cam.lookAt(ctr)}
+ introCam(A);
  if(carObj.visible){carObj.position.copy(A.p);carObj.up.copy(upv);carObj.lookAt(tmp.copy(A.p).add(A.fw));carObj.rotateY(Math.PI)}
  ren.render(scene,cam);
  if(play)engineSound(v,inp.thr&&PL.slip<=0,PL.on&&!paused);else engineSound(v,V[(i+3)%N]>=V[i],!paused&&mode!='video');

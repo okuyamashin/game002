@@ -67,6 +67,27 @@ function makeAsphalt(){const n=512,cv=document.createElement('canvas');cv.width=
 const SUN=new THREE.Vector3(Math.sin(280*Math.PI/180)*Math.cos(3*Math.PI/180),Math.sin(3*Math.PI/180),-Math.cos(280*Math.PI/180)*Math.cos(3*Math.PI/180)).normalize();
 const DUSK_FOG=0xa8786c;
 function fogD(v){return(v=='top'?.00018:(v=='chase'?.0009:.0011))*(surf=='photo'?.55:1)}
+// Video モードの前奏: 車が走り出す前 (最初の Start の区切りから、車が動き出す区切りまで) は、
+// コース全体を上から回りながら車へ寄っていき、最後の 3 割で選んでいる視点 (オンボード / チェイス / 空撮) の位置に重ねてつなぐ
+let introOn=false,introC=null;const _qa=new THREE.Quaternion(),_qb=new THREE.Quaternion(),_v1=new THREE.Vector3(),_m4=new THREE.Matrix4();
+function introEnd(){const c=VD.cues;if(mode!='video'||!c||c.length<2)return 0;let t=0;for(const q of c){if(q.lt!=c[0].lt)break;t=q.t}return t}
+function introCam(A){const te=introEnd(),tt=vTime();
+ if(!(te>0&&tt<te)){if(introOn){introOn=false;scene.fog.density=fogD(view)}return}
+ introOn=true;
+ if(!introC){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,y=0;for(let i=0;i<N;i++){x0=Math.min(x0,T.x[i]);x1=Math.max(x1,T.x[i]);z0=Math.min(z0,T.z[i]);z1=Math.max(z1,T.z[i]);y+=H(i)}
+  introC={c:new THREE.Vector3((x0+x1)/2,y/N,(z0+z1)/2),r:Math.hypot(x1-x0,z1-z0)/2}}
+ const u=Math.min(1,tt/te),sm=x=>x<=0?0:x>=1?1:x*x*(3-2*x),k=sm(u/0.85),w=sm((u-0.7)/0.3);
+ // 終わりの姿勢 (ふだんの視点のカメラ) を覚えておく
+ // チェイスはふだん前の位置から少しずつ寄せるので、本来の位置をここで求める
+ let E=cam.position.clone();_qb.copy(cam.quaternion);
+ if(view=='chase'){E=at(sPos-11).p.clone();E.y+=4;const tg=at(sPos+18).p.clone();tg.y+=1;_m4.lookAt(E,tg,_v1.set(0,1,0));_qb.setFromRotationMatrix(_m4)}
+ // 回る: 中心はコース全体から車へ、距離は指数で縮める。向きは 1.25 周して、最後は車の真後ろ
+ const ctr=introC.c.clone().lerp(A.p,sm(u/0.8)),d=introC.r*1.6*Math.pow(70/(introC.r*1.6),k),ph=0.45+0.6*k,
+  th=Math.atan2(-A.fw.z,-A.fw.x)-(1-k)*Math.PI*2.5;
+ const P=new THREE.Vector3(ctr.x+d*Math.sin(ph)*Math.cos(th),ctr.y+d*Math.cos(ph),ctr.z+d*Math.sin(ph)*Math.sin(th));
+ _m4.lookAt(P,ctr,_v1.set(0,1,0));_qa.setFromRotationMatrix(_m4);
+ cam.position.copy(P).lerp(E,w);cam.quaternion.copy(_qa).slerp(_qb,w);
+ scene.fog.density=fogD('top')+(fogD(view)-fogD('top'))*w}
 function makeSky(){
  const m=new THREE.Mesh(new THREE.SphereGeometry(8000,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{sun:{value:SUN}},
   vertexShader:'varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -183,6 +204,9 @@ function setSurf(v){surf=v;if(photoObj)photoObj.visible=v=='photo';if(terObj)ter
 """
 
 REPL = [
+    # チェイス / 空撮の車の箱 (赤い線) は出さない (車のモデルを作っていないため)
+    ('carObj=segs(c,0xff3340);scene.add(carObj)}', 'carObj=segs(c,0xff3340)}'),
+    (' if(carObj.visible){carObj.position.copy(A.p)', ' introCam(A);\n if(carObj.visible){carObj.position.copy(A.p)'),
     ('<title>Suzuka Wireframe Onboard</title>', '<title>Suzuka Wireframe Onboard (real data)</title>'),
     ('https://okuyamashin.github.io/game002/suzuka-wire/"', 'https://okuyamashin.github.io/game002/suzuka-real/"'),
     ('Suzuka Circuit, 5,807 m. Approximate model with elevation and banking exaggerated 4×',
@@ -225,6 +249,14 @@ REPL = [
     ('Elevation and banking are shown exaggerated 4×.',
      'Elevation and banking are shown exaggerated 4×. Aerial photo: GSI seamless photo (Geospatial Information Authority of Japan). Building outlines are from OpenStreetMap; their heights are estimates from type, name and size.'),
 ]
+# Video モードのキューシート: Var.3 用 (cues_var3.txt) を初めから入れる。保存先も近似モデルのページと分ける
+import re as _re
+_cues = (here / 'cues_var3.txt').read_text(encoding='utf-8').rstrip('\n').replace('`', "'")
+_m = _re.search(r'const DEFAULT_CUES=`[^`]*`;', tpl)
+assert _m, 'DEFAULT_CUES not found'
+tpl = tpl[:_m.start()] + 'const DEFAULT_CUES=`' + _cues + '`;' + tpl[_m.end():]
+# 初期値を変えたら保存名も変える (前の初期値がブラウザに残っていると、そちらが読まれるため)
+REPL.append(("'suzuka-cues4'", "'suzuka-real-cues-var3-2'"))
 for a, b in REPL:
     n = tpl.count(a)
     assert n >= 1, 'not found in tpl.html: ' + a[:60]
