@@ -13,9 +13,13 @@ PHOTO = {'z': 17, 'x0': 115240, 'y0': 51983, 'w': 3072, 'h': 2048,
 # コース沿いの高解像度写真 (ズーム 18 を strip.py で帯に並べ直したもの)
 STRIP = dict(json.loads((here / 'strip.json').read_text()),
              src='data:image/jpeg;base64,' + base64.b64encode((here / 'strip.jpg').read_bytes()).decode())
+# 芝と砂利の場所 (landcover.py)
+LAND = dict(json.loads((here / 'landcover.json').read_text()),
+            src='data:image/png;base64,' + base64.b64encode((here / 'landcover.png').read_bytes()).decode())
 PHOTO_JS = """// ---------- aerial photo (real-data page only) ----------
 const PHOTO=""" + json.dumps(PHOTO) + """;
 const STRIP=""" + json.dumps(STRIP) + """;
+const LAND=""" + json.dumps(LAND) + """;
 const TERRAIN=""" + (here / 'terrain.json').read_text().strip() + """;
 const BLD=""" + (here / 'buildings.json').read_text().strip() + """;
 let terObj=null,roadMs=null,photoObj=null,photoTex=null,stripTex=null,decoObj=null,surf='photo';
@@ -26,6 +30,25 @@ function corr(i,o){if(Math.abs(o)<=CW_EDGE)return edge(i,o);const sg=Math.sign(o
 function lowY(i){return Math.min(edge(i,-CW_EDGE).y,edge(i,CW_EDGE).y)-0.06*(STRIP.half-CW_EDGE)}
 function photoUV(x,z){const g=T.geo,n=2**PHOTO.z*256,lon=g.lon0+x/g.kx,lat=g.lat0-z/g.kz;
  const px=(lon+180)/360*n-PHOTO.x0*256,py=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n-PHOTO.y0*256;return[px/PHOTO.w,1-py/PHOTO.h]}
+// 芝と砂利: LAND のマスク (R: 芝, G: 砂利) のところだけ、写真の代わりに模様を描く。
+// 芝はコースに沿った刈り跡の縞 (コースからの距離 dst で 5 m ごとに明暗)、砂利は細かい粒。むらは決まった乱数のノイズ画像から
+let landTex=null,noiseTex=null;
+function makeNoise(){const n=128,cv=document.createElement('canvas');cv.width=cv.height=n;const c=cv.getContext('2d'),im=c.createImageData(n,n);
+ let sd=11;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;for(let k=0;k<im.data.length;k++)im.data[k]=k%4==3?255:rnd()*255;
+ c.putImageData(im,0,0);const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=ren.capabilities.getMaxAnisotropy();return t}
+function withLand(m){
+ if(!landTex){landTex=new THREE.TextureLoader().load(LAND.src);noiseTex=makeNoise()}
+ m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,{lcMask:{value:landTex},lcNoise:{value:noiseTex},lcO:{value:new THREE.Vector2(LAND.x0,LAND.z0)},lcS:{value:new THREE.Vector2(LAND.w*LAND.res,LAND.h*LAND.res)}});
+  sh.vertexShader='attribute float dst;varying float vDst;varying vec2 vXZ;\\n'+sh.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\\nvDst=dst;vXZ=position.xz;');
+  sh.fragmentShader='uniform sampler2D lcMask,lcNoise;uniform vec2 lcO,lcS;varying float vDst;varying vec2 vXZ;\\n'+sh.fragmentShader.replace('#include <map_fragment>',`
+   vec4 texelColor=texture2D(map,vUv);vec3 c=texelColor.rgb;
+   vec2 lq=(vXZ-lcO)/lcS;vec2 mk=texture2D(lcMask,vec2(lq.x,1.-lq.y)).rg;
+   float n1=texture2D(lcNoise,vXZ/9.).r,n2=texture2D(lcNoise,vXZ/41.).g,n3=texture2D(lcNoise,vXZ/1.7).b;
+   float st=smoothstep(.3,.7,abs(fract(vDst/10.)*2.-1.));
+   vec3 grass=vec3(.30,.47,.17)*(.84+.16*st)*(.9+.2*n1)*(.9+.2*n2)*(.93+.14*n3);
+   vec3 gravel=vec3(.66,.57,.45)*(.86+.12*n1)*(.8+.4*n3);
+   c=mix(c,grass,mk.r);c=mix(c,gravel,mk.g);diffuseColor.rgb*=c;`)}
+ return m}
 // アスファルトの模様: 512 px 四方 = 路面の ASPH_M m 四方に繰り返す。決まった乱数で毎回同じ模様にする
 const ASPH_M=6;let asphTex=null;
 function makeAsphalt(){const n=512,cv=document.createElement('canvas');cv.width=cv.height=n;const c=cv.getContext('2d');
@@ -120,7 +143,7 @@ function makeStands(terrainAt){
 function addPhoto(){
  if(!photoTex){photoTex=new THREE.TextureLoader().load(PHOTO.src);photoTex.anisotropy=ren.capabilities.getMaxAnisotropy()}
  // 夕暮れの空に合わせて暖かい色味に。線が上に見えるよう面は少し奥へ (polygonOffset)
- const mat=()=>new THREE.MeshBasicMaterial({map:photoTex,color:0xc4ab9c,polygonOffset:true,polygonOffsetFactor:3,polygonOffsetUnits:3});
+ const mat=()=>withLand(new THREE.MeshBasicMaterial({map:photoTex,color:0xc4ab9c,polygonOffset:true,polygonOffsetFactor:3,polygonOffsetUnits:3}));
  const grp=new THREE.Group();
  // 地面: 国土地理院 DEM の 12 m 格子 (terrain.json)。コースからの高さの差を、コースの近くは実際のまま (1 倍)、
  // 200 m 離れるとコースと同じ EX 倍になるよう少しずつ強める (近くまで EX 倍にすると切り通しが深い谷に見えるため)。
@@ -130,6 +153,7 @@ function addPhoto(){
  for(let a=0;a<=nx;a++)for(let b=0;b<=nz;b++){const k=a*(nz+1)+b,x=D.x0+a*D.g,z=D.z0+b*D.g;const i=D.near[k],d=D.dist[k],t=Math.min(1,Math.max(0,(d-R0)/(200-R0))),f=1+(EX-1)*t*t*(3-2*t);let y=H(i)+(D.h[k]/10-T.y[i])*f;if(d<=R0)y=Math.min(y,lowY(i)-0.6);pos.push(x,y,z);uv.push(...photoUV(x,z))}
  for(let a=0;a<nx;a++)for(let b=0;b<nz;b++){const p=a*(nz+1)+b,q=p+nz+1;idx.push(p,p+1,q,p+1,q+1,q)}
  const gt=new THREE.BufferGeometry();gt.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));gt.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));gt.setIndex(idx);
+ gt.setAttribute('dst',new THREE.Float32BufferAttribute(D.dist.slice(),1));
  grp.add(new THREE.Mesh(gt,mat()));
  // 地面の高さ (この格子を双一次補間)。建物の足元に使う
  const terrainAt=(x,z)=>{const fa=Math.min(nx-1e-6,Math.max(0,(x-D.x0)/D.g)),fb=Math.min(nz-1e-6,Math.max(0,(z-D.z0)/D.g)),a=Math.floor(fa),b=Math.floor(fb),u=fa-a,v=fb-b,
@@ -138,16 +162,17 @@ function addPhoto(){
  grp.add(makeStands(terrainAt));
  // 路面と両側: コース沿いの高解像度写真 (STRIP) を、中心線から ±half m の帯に貼る
  if(!stripTex){stripTex=new THREE.TextureLoader().load(STRIP.src);stripTex.anisotropy=ren.capabilities.getMaxAnisotropy()}
- const S=STRIP,OS=[-S.half,-12,-CW_EDGE,-W/2,-4,-2,0,2,4,W/2,CW_EDGE,12,S.half],rp=[],ru=[],ap=[],au=[];
+ const S=STRIP,OS=[-S.half,-12,-CW_EDGE,-W/2,-4,-2,0,2,4,W/2,CW_EDGE,12,S.half],rp=[],ru=[],rd=[],ap=[],au=[];
  const uvAt=(s,c,o)=>[(c*S.cw+(o+S.half)/S.step+.5)/S.aw,1-((s/S.step-c*S.stride)+.5)/S.ah];
  for(let i=0;i<N;i++){const j=(i+1)%N,s0=i*DS,s1=s0+DS,c=Math.floor(s0/S.step/S.stride);
   for(let q=0;q+1<OS.length;q++){const o0=OS[q],o1=OS[q+1],a=corr(i,o0),b=corr(i,o1),cc=corr(j,o0),d=corr(j,o1);
    const ua=uvAt(s0,c,o0),ub=uvAt(s0,c,o1),uc=uvAt(s1,c,o0),ud=uvAt(s1,c,o1);
    // 路面 (|o|<=W/2) はアスファルトの模様、その外側だけ写真 (写真の道は OSM の中心線と数 m ずれる所があるため)
    const road=Math.abs(o0)<=W/2&&Math.abs(o1)<=W/2,TP=ASPH_M,qa=[o0/TP,s0/TP],qb=[o1/TP,s0/TP],qc=[o0/TP,s1/TP],qd=[o1/TP,s1/TP];
-   for(const[v,u,w]of[[a,ua,qa],[b,ub,qb],[cc,uc,qc],[b,ub,qb],[d,ud,qd],[cc,uc,qc]]){if(road){ap.push(v.x,v.y,v.z);au.push(w[0],w[1])}else{rp.push(v.x,v.y,v.z);ru.push(u[0],u[1])}}}}
+   for(const[v,u,w]of[[a,ua,qa],[b,ub,qb],[cc,uc,qc],[b,ub,qb],[d,ud,qd],[cc,uc,qc]]){if(road){ap.push(v.x,v.y,v.z);au.push(w[0],w[1])}else{rp.push(v.x,v.y,v.z);ru.push(u[0],u[1]);rd.push(Math.abs(v===a||v===cc?o0:o1))}}}}
  const gr=new THREE.BufferGeometry();gr.setAttribute('position',new THREE.Float32BufferAttribute(rp,3));gr.setAttribute('uv',new THREE.Float32BufferAttribute(ru,2));
- const rm=new THREE.Mesh(gr,new THREE.MeshBasicMaterial({map:stripTex,color:0xc4ab9c,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));grp.add(rm);
+ gr.setAttribute('dst',new THREE.Float32BufferAttribute(rd,1));
+ const rm=new THREE.Mesh(gr,withLand(new THREE.MeshBasicMaterial({map:stripTex,color:0xc4ab9c,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})));grp.add(rm);
  if(!asphTex)asphTex=makeAsphalt();
  const ga=new THREE.BufferGeometry();ga.setAttribute('position',new THREE.Float32BufferAttribute(ap,3));ga.setAttribute('uv',new THREE.Float32BufferAttribute(au,2));
  grp.add(new THREE.Mesh(ga,new THREE.MeshBasicMaterial({map:asphTex,color:0xe0cfc6,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})));
