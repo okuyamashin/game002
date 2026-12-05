@@ -78,7 +78,9 @@ details p{margin:6px 0 0}
 #ov .k{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;color:var(--ink)}
 .flash{position:fixed;inset:0;pointer-events:none;z-index:1;box-shadow:inset 0 0 120px rgba(255,51,64,.0);transition:box-shadow .4s}
 .flash.on{box-shadow:inset 0 0 160px rgba(255,51,64,.75);transition:none}
-#vid{left:14px;top:96px;width:330px;padding:10px 12px;display:none;font-size:13px;gap:8px}
+#lyr{left:50%;transform:translateX(-50%);bottom:170px;text-align:center;display:none;width:min(760px,80vw);text-shadow:0 0 12px #000,0 0 4px #000}
+body.video #lyr{display:block}#lyn{font:700 15px 'Noto Sans JP',sans-serif;color:#ffb84a}#lyt{font:700 28px/1.25 'Saira Condensed','Noto Sans JP',sans-serif}#lyx{font-size:14px;color:var(--dim)}
+#vid{left:14px;top:96px;width:400px;padding:10px 12px;display:none;font-size:13px;gap:8px}
 body.video #vid{display:grid}body.video #map{display:none}
 #vid .row>span{width:4.5em}#vid{max-height:calc(100vh - 110px);overflow:auto}#vtapn{white-space:nowrap}
 #vid textarea{white-space:pre;overflow-x:auto;width:100%;height:230px;background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:12px/1.45 ui-monospace,Menlo,monospace;padding:6px;resize:vertical}
@@ -123,6 +125,7 @@ body.rec #gl{inset:0;margin:auto;width:min(100vw,177.78vh);height:min(56.25vw,10
 <div class="flash" id="fl"></div>
 <button id="go" type="button" aria-label="アクセル(押している間加速)">アクセル</button>
 <div id="ov"><div><b>ボタンを押してスタート</b><p>押している間はアクセル、離すとブレーキ。ハンドル操作はありません。</p><p>赤いゲートで<span class="k">離す</span>、緑のゲートで<span class="k">押す</span>。速すぎるとスリップして減速するだけです。</p><p><span class="k">Space</span> / <span class="k">↑</span> / 画面タップ・<span class="k">P</span> で一時停止</p></div></div>
+<div class="hud" id="lyr"><div id="lyn"></div><div id="lyt"></div><div id="lyx"></div></div>
 <div class="hud pan" id="vid">
  <div class="row"><span>曲</span><input type="file" id="vf" accept="audio/*" aria-label="曲ファイルを選ぶ"></div>
  <div class="row"><button id="vplay" type="button" class="mini">再生</button><button id="vtop" type="button" class="mini">先頭へ</button><span id="vt">0.0 秒</span></div>
@@ -358,36 +361,59 @@ function cornerInfo(i){let cur='',next=null;
  return{cur,next}}
 // ---------- video sync mode ----------
 // song time -> lap time (ideal-profile seconds) by piecewise-linear cue points; lap time -> track distance by inverting TI.
-const DEFAULT_CUES=`# 秒    区間名            # メモ(ONE LAP, ONE BEAT 全体ミックスの解析からの推定。約96.5BPM、1小節≒2.49秒)
-0       スタート          # イントロ: スタートラインで待機
-7.2     スタート          # 歌い出し Green light!
-14.6    1コーナー         # Turn one(推定)
-29.4    S字              # Esses left, esses right(推定)
-37.8    逆バンク          # Verse 2 の頭(ボーカルの切れ目 37.2-37.8 秒)
-51.4    デグナー1         # Degner one(推定)
-61.6    立体交差下        # Under the bridge(推定)
-69.6    ヘアピン進入      # BRAKE!(短く切れるボーカルが 69.6 秒から)
-74.2    ヘアピン立ち上がり # NOW! Power out! GO!(推定)
-76.7    200R             # Verse 3 の頭(長いボーカルが 76.7 秒から)
-84.9    スプーン          # Easy in...(推定)
-92.0    バックストレート  # ボーカルがまばらになる 91-106 秒
-106.6   130R             # Final sector(ボーカルとドラムが戻る 106.6 秒)
-114.8   シケイン          # (推定)
-119.0   最終コーナー      # (推定)
-130.7   ゴール            # Cross the line!(最後のフレーズ 130.7 秒)
-133.0   エンド            # 最後の声が切れるところ`;
+const DEFAULT_CUES=`# 秒     区間名(歌詞だけの行は -)   # 歌詞  ※「推定」は声の切れ目から割り出せなかった行
+0        スタート                   # (イントロ: スタートラインで待機)
+7.18     スタート               # Green light! Here we go!
+11.47    -                  # Main straight, let it roll!
+13.89    1コーナー              # Turn one, cut it right,
+17.0     2コーナー              # Turn two, hold it tight.  (推定)
+20.09    -                  # Keep that grip, stay low,  (推定)
+23.2     -                  # Short straight, let it flow.  (推定)
+26.28    S字                 # Esses left, esses right,
+30.41    -                  # Snake uphill, ride it light.  (推定)
+37.81    逆バンク               # Reverse bank, off-camber slide,
+40.65    ダンロップ              # Dunlop rising, up we ride.  (推定)
+45.2     -                  # Keep it planted, hold that line,  (推定)
+49.45    -                  # Short straight, now it's time.
+53.49    デグナー1              # Degner one, snap that wheel,  (推定)
+55.95    デグナー2              # Degner two, trust the feel.  (推定)
+59.01    -                  # Keep it clean, don't drift wide,
+62.5     立体交差下              # Under the bridge, figure-eight ride,  (推定)
+65.91    -                  # Get set! There's nowhere to hide!  (推定)
+69.6     ヘアピン進入             # BRAKE! Hairpin! HOLD!
+73.32    ヘアピン立ち上がり          # NOW! Power out! GO!  (推定)
+75.79    200R               # Two hundred R, ride it wide,
+77.8     -                  # Keep that arc, let it glide.  (推定)
+79.9     -                  # Straight ahead, let it breathe,  (推定)
+81.9     -                  # Spoon's right there, don't overreach.  (推定)
+83.9     スプーン               # Easy in... hold that line.  (推定)
+85.9     -                  # Wait... wait... take your time.  (推定)
+87.94    バックストレート           # Unwind! Full throttle! FLY!
+94.04    -                  # Back straight. Open sky.
+98.76    -                  # Just the drums. And the ride.
+101.34   -                  # Flat out. Let it breathe.
+104.38   -                  # Next one's fast. Don't blink.
+106.65   130R               # One thirty R, hold it tight!
+110.41   シケイン進入             # Brake for the chicane, time it right!  (推定)
+115.4    シケイン               # Right, then left, snap, snap, snap!  (推定)
+121.02   最終コーナー             # Final corner, bring it back.  (推定)
+125.7    -                  # Get the power, stay in line,
+128.2    -                  # Main straight, one last climb,
+130.7    ゴール                # Cross the line! SUZUKA TIME!
+133.0    エンド                     # (最後の声が切れるところ)`;
 const VD={t:0,playing:false,audio:null,cues:[],end:null,rec:null,src:null};
 function anchors(){const C=n=>T.c.find(c=>c.n==n),bs=a=>{let i=a;while(i>0&&V[i-1]>V[i]+.004)i--;return i},vm=(a,b)=>{let m=a;for(let i=a;i<b;i++)if(V[i%N]<V[m%N])m=i;return m};
  return{スタート:0,'1コーナー':C('1コーナー').a,'2コーナー':C('2コーナー').a,S字:C('S字').a,逆バンク:C('逆バンク').a,ダンロップ:C('ダンロップ').a,デグナー1:C('デグナー1').a,デグナー2:C('デグナー2').a,
   立体交差下:T.under,ヘアピン進入:bs(C('ヘアピン').a),ヘアピン立ち上がり:vm(C('ヘアピン').a,C('ヘアピン').b+20),'200R':C('200R').a,スプーン:C('スプーン').a,バックストレート:C('スプーン').b,
   '130R':C('130R').a,シケイン進入:bs(C('シケイン').a),シケイン:C('シケイン').a,最終コーナー:C('最終コーナー').a,ゴール:N}}
 function parseCues(txt){const A=anchors(),out=[],errs=[];let end=null;
+ const lyr=[];
  txt.split('\n').forEach((ln,k)=>{const s=ln.replace(/#.*/,'').trim();if(!s)return;const m=s.match(/^([0-9.]+)\s+(\S+)/);if(!m){errs.push((k+1)+'行目: 読めません');return}
-  const tt=+m[1],nm=m[2];if(nm=='エンド'){end=tt;return}if(!(nm in A)){errs.push((k+1)+'行目: 「'+nm+'」は区間名にありません');return}out.push({t:tt,lt:TI[A[nm]]})});
+  const tt=+m[1],nm=m[2],cm=(ln.split('#')[1]||'').trim();if(cm&&!cm.startsWith('('))lyr.push({t:tt,s:cm,n:nm=='-'?'':nm});if(nm=='-')return;if(nm=='エンド'){end=tt;return}if(!(nm in A)){errs.push((k+1)+'行目: 「'+nm+'」は区間名にありません');return}out.push({t:tt,lt:TI[A[nm]]})});
  for(let k=1;k<out.length;k++){if(out[k].t<=out[k-1].t)errs.push('秒数は上から順に増やしてください ('+out[k].t+')');if(out[k].lt<out[k-1].lt)errs.push('区間の順番が逆になっています ('+out[k].t+' 秒)')}
- return{cues:out,end,errs}}
-function applyCues(txt){const r=parseCues(txt);$('verr').textContent=r.errs.join(' / ');if(r.errs.length||!r.cues.length)return;VD.cues=r.cues;VD.end=r.end;
- try{localStorage.setItem('suzuka-cues',txt)}catch(e){}$('vseek').max=String(vDur())}
+ return{cues:out,end,errs,lyr}}
+function applyCues(txt){const r=parseCues(txt);$('verr').textContent=r.errs.join(' / ');if(r.errs.length||!r.cues.length)return;VD.cues=r.cues;VD.end=r.end;VD.lyr=r.lyr.sort((a,b)=>a.t-b.t);
+ try{localStorage.setItem('suzuka-cues2',txt)}catch(e){}$('vseek').max=String(vDur())}
 function vDur(){return VD.audio&&isFinite(VD.audio.duration)?VD.audio.duration:(VD.end||VD.cues[VD.cues.length-1].t+3)}
 function songToLap(t){const c=VD.cues;if(VD.end!=null)t=Math.min(t,VD.end);if(t<=c[0].t)return{lt:c[0].lt,k:0};
  for(let j=1;j<c.length;j++)if(t<=c[j].t){const u=(t-c[j-1].t)/(c[j].t-c[j-1].t);return{lt:c[j-1].lt+(c[j].lt-c[j-1].lt)*u,k:(c[j].lt-c[j-1].lt)/(c[j].t-c[j-1].t)}}
@@ -430,7 +456,7 @@ $('vrec').onclick=async()=>{
  vSeek(0);r.start(250);vSetPlay(true);$('vrec').textContent='録画を止める'};
 // for frame-by-frame export scripts: SUZUKA.seek(t) renders the frame at song time t
 window.SUZUKA={seek(t){VD.playing=false;vSeek(t);renderAt(performance.now(),true)},duration:()=>vDur(),clean(on){document.body.classList.toggle('clean',on!==false)}};
-function initCues(){let txt=DEFAULT_CUES;try{txt=localStorage.getItem('suzuka-cues')||txt}catch(e){}$('vcue').value=txt;applyCues(txt);if(!VD.cues.length){$('vcue').value=DEFAULT_CUES;applyCues(DEFAULT_CUES)}VD.ready=true;tapLabel()}
+function initCues(){let txt=DEFAULT_CUES;try{txt=localStorage.getItem('suzuka-cues2')||txt}catch(e){}$('vcue').value=txt;applyCues(txt);if(!VD.cues.length){$('vcue').value=DEFAULT_CUES;applyCues(DEFAULT_CUES)}VD.ready=true;tapLabel()}
 // ---------- loop ----------
 let prev=performance.now(),acc=0;
 const tmp=new THREE.Vector3();
@@ -464,7 +490,9 @@ function frame(now){renderAt(now,false);requestAnimationFrame(frame)}
 function renderAt(now,still){const dt=still?0:Math.min(.05,(now-prev)/1000);prev=now;
  let vk=0;if(mode=='video'){if(VD.playing&&!(VD.audio&&VD.audio.src))VD.t+=dt*rate;const tt=vTime(),m=songToLap(tt);sPos=lapToS(m.lt);vk=m.k;lapT=tt;
   if(VD.end!=null&&tt>=VD.end&&VD.playing&&!(VD.audio&&VD.audio.src))vSetPlay(false);
-  if(VD.rec&&tt>=vDur()-.02)VD.rec.stop();$('vt').textContent=tt.toFixed(1)+' / '+vDur().toFixed(1)+' 秒';if(document.activeElement!==$('vseek'))$('vseek').value=tt}
+  if(VD.rec&&tt>=vDur()-.02)VD.rec.stop();$('vt').textContent=tt.toFixed(1)+' / '+vDur().toFixed(1)+' 秒';if(document.activeElement!==$('vseek'))$('vseek').value=tt;
+  {let cur=null,nx=null;for(const l of VD.lyr||[]){if(l.t<=tt)cur=l;else{nx=l;break}}const ci0=cornerInfo(Math.floor(sPos/DS)%N);
+   $('lyn').textContent=(cur&&cur.n?'キュー: '+cur.n+' / ':'')+'いまの位置: '+(ci0.cur||'—');$('lyt').textContent=cur?cur.s.replace(/\s*\(推定\)$/,''):'';$('lyx').textContent=nx?'次 '+nx.t.toFixed(1)+' 秒: '+nx.s.replace(/\s*\(推定\)$/,''):''}}
  else if(!paused){let rem=dt*rate;while(rem>0){const st=Math.min(rem,.004);rem-=st;
   if(mode=='play'){if(PL.on)stepPlay(st)}
   else{const i=Math.floor(sPos/DS)%N;sPos+=V[i]*st;lapT+=st;if(sPos>=LEN){sPos-=LEN;last=lapT;lapT=0;$('ls').textContent='前周 '+fmt(last)}}}}
