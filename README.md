@@ -60,6 +60,10 @@ python3 build.py   # tpl.html + track.json → index.html
   node suzuka-wire/record.mjs --audio song.wav --out suzuka-mv.mp4 [--cues cues.txt] [--car f1] [--fps 30]
   ```
 
+### YouTube 用素材 (`suzuka-wire/youtube/`)
+
+MV をアップするときのサムネイル (`thumbnail.png`, 1280×720)、タイトルと説明文 (`youtube.md`)、英語字幕 (`suzuka-one-lap-mv.en.srt`) です。動画本体と音源はリポジトリに入れていません。
+
 ## シェア画像 (OGP)
 
 X などで URL を貼ったときに出るカード画像を各ページに設定しています (`og:image` と `twitter:card=summary_large_image`)。画像は 1200×630 の PNG です。
