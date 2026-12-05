@@ -204,6 +204,11 @@ function setSurf(v){surf=v;if(photoObj)photoObj.visible=v=='photo';if(terObj)ter
 """
 
 REPL = [
+    # x.com などで URL を貼ったときのカード: 実データ版の画像 (og.png) とタイトル・説明文
+    ('content="Suzuka Wireframe Onboard"', 'content="Suzuka Wireframe Onboard (real data)"'),
+    ("content=\"Suzuka Circuit rebuilt as a thin-line wireframe, lapped from the driver's seat. Includes a one-button rhythm-game play mode (hold = throttle, release = brake).\"",
+     "content=\"Suzuka Circuit on real data: the OpenStreetMap centerline, GSI elevation and aerial photos, and real building and grandstand outlines. Lap it from the driver's seat or play the one-button rhythm mode (hold = throttle, release = brake).\""),
+    ('https://okuyamashin.github.io/game002/suzuka-wire/og.png', 'https://okuyamashin.github.io/game002/suzuka-real/og.png'),
     # チェイス / 空撮の車の箱 (赤い線) は出さない (車のモデルを作っていないため)
     ('carObj=segs(c,0xff3340);scene.add(carObj)}', 'carObj=segs(c,0xff3340)}'),
     (' if(carObj.visible){carObj.position.copy(A.p)', ' introCam(A);\n if(carObj.visible){carObj.position.copy(A.p)'),
