@@ -4,3 +4,6 @@ meta2.json
 plan*.png
 __pycache__/
 .DS_Store
+
+suzuka-wire/.frames/
+node_modules/
