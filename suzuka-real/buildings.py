@@ -3,7 +3,7 @@
 #       track_real.json
 # 出力: buildings.json
 #   b: [{p: [[x, z], ...] (輪郭、m), h: 高さ (m、推定)}]   wheel: 観覧車 {x, z, ax, az (輪の面の向き), r (半径 m)}
-#   s: 観客席 [{p: 輪郭, d: 各頂点からコースの中心線までの距離 (m), n: 名前, roof: 屋根を付けるか}]
+#   s: 観客席 [{p: 輪郭, d: 各頂点からコースの中心線までの距離 (m), n: 名前, lift: 前の辺を持ち上げる高さ (m), suite: 奥の上にガラスの部屋を載せるか}]
 # 高さは実データではない。OSM に高さや階数の情報がないため、名前と種類と面積から決める
 import json, math
 from pathlib import Path
@@ -61,7 +61,8 @@ for e in d['elements']:
         out.append({'p': p, 'h': height(tags, p)})
 
 # 観客席: 輪郭の各頂点からコースまでの距離を付ける。ページでは、コースに近い辺から遠い辺へ段々に上がる形にする
-# メインストレートの V1 / V2 (メインスタンド) には屋根を付ける
+# メインスタンドは V1 が下段 (コースに近い側)、V2 が上段 (V1 のすぐ後ろ)。V2 は V1 の後ろの端の高さから始める
+# 屋根は V2 の上段だけ (2 階建てのガラスの部屋が柱の上に載り、そのひさし)。ref/photos の写真と席の案内から
 T = json.loads((here / 'track_real.json').read_text()); NT = len(T['x'])
 def dist(x, z): return min(math.hypot(T['x'][i] - x, T['z'][i] - z) for i in range(NT))
 stands = []
@@ -71,7 +72,12 @@ for e in json.loads((here / 'raw/osm_grandstands.json').read_text())['elements']
     if len(p) > 1 and p[0] == p[-1]: p = p[:-1]
     if len(p) < 3: continue
     name = e.get('tags', {}).get('name', '')
-    stands.append({'p': p, 'd': [round(dist(x, z), 1) for x, z in p], 'n': name, 'roof': name in ('V1', 'V2')})
+    stands.append({'p': p, 'd': [round(dist(x, z), 1) for x, z in p], 'n': name, 'lift': 0, 'suite': name == 'V2'})
+# 段の傾きはページと同じ: 上がる高さは奥行きの半分、最大 14 m
+rise = lambda st: min((max(st['d']) - min(st['d'])) * .5, 14)
+v1 = next(st for st in stands if st['n'] == 'V1'); v2 = next(st for st in stands if st['n'] == 'V2')
+slope1 = rise(v1) / max(1, max(v1['d']) - min(v1['d']))
+v2['lift'] = round((min(v2['d']) - min(v1['d'])) * slope1, 1)
 
 (here / 'buildings.json').write_text(json.dumps({'source': 'OpenStreetMap (© OpenStreetMap contributors, ODbL); heights are estimates',
                                                  'b': out, 'wheel': wheel, 's': stands}, ensure_ascii=False, separators=(',', ':')))

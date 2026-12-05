@@ -77,14 +77,15 @@ function makeBuildings(terrainAt){
  const gf=new THREE.BufferGeometry();gf.setAttribute('position',new THREE.Float32BufferAttribute(fp,3));
  g.add(new THREE.Mesh(gf,new THREE.MeshBasicMaterial({color:0x3a3140,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})));
  return g}
-// 観客席 (OSM の leisure=bleachers): コースに近い辺の高さ 1.2 m から、遠い辺へ一定の傾きで上がる段々。
-// 上がる高さは奥行きの半分 (約 27°)、最大 14 m。席の列の線を 2 m おきに引く。メインスタンド (V1 / V2) には屋根を付ける
+// 観客席 (OSM の leisure=bleachers): コースに近い辺の高さ 1.2 m (+ lift) から、遠い辺へ一定の傾きで上がる段々。
+// 上がる高さは奥行きの半分 (約 27°)、最大 14 m。席の列の線を 2 m おきに引く。
+// メインスタンド上段 (V2) の奥には、柱の上に 2 階建てのガラスの部屋を載せる。屋根はその部屋のひさしだけ
 function makeStands(terrainAt){
  const g=new THREE.Group(),lp=[],fp=[],rp=[];
  const V=(x,y,z)=>new THREE.Vector3(x,y,z),L=(a,b)=>lp.push(a.x,a.y,a.z,b.x,b.y,b.z),F=(...v)=>{for(const q of v)fp.push(q.x,q.y,q.z)};
  for(const st of BLD.s||[]){const P=st.p,n=P.length,dv=st.d,d0=Math.min(...dv),d1=Math.max(...dv),dep=Math.max(1,d1-d0),slope=Math.min(dep*.5,14)/dep;
   const front=P.filter((_,k)=>dv[k]<d0+3).map(([x,z])=>terrainAt(x,z)),g0=front.reduce((a,b)=>a+b,0)/front.length;
-  const top=P.map(([x,z],k)=>V(x,Math.max(g0+1.2+(dv[k]-d0)*slope,terrainAt(x,z)+1.2),z)),bot=P.map(([x,z])=>V(x,terrainAt(x,z)-.5,z));
+  const top=P.map(([x,z],k)=>V(x,Math.max(g0+1.2+st.lift+(dv[k]-d0)*slope,terrainAt(x,z)+1.2),z)),bot=P.map(([x,z])=>V(x,terrainAt(x,z)-.5,z));
   for(let k=0;k<n;k++){const j=(k+1)%n;L(top[k],top[j]);L(bot[k],top[k]);F(bot[k],bot[j],top[j],bot[k],top[j],top[k])}
   const tri=THREE.ShapeUtils.triangulateShape(P.map(([x,z])=>new THREE.Vector2(x,z)),[]);
   for(const t of tri){F(top[t[0]],top[t[1]],top[t[2]]);
@@ -92,13 +93,23 @@ function makeStands(terrainAt){
    for(let lv=Math.ceil((d0+.5)/2)*2;lv<d1;lv+=2){const q=[];for(const[a,b]of[[t[0],t[1]],[t[1],t[2]],[t[2],t[0]]]){const da=dv[a],db=dv[b];
      if((da-lv)*(db-lv)<0){const f=(lv-da)/(db-da);q.push(top[a].clone().lerp(top[b],f).add(V(0,.05,0)))}}
     if(q.length==2)L(q[0],q[1])}}
-  // 屋根: 奥側の 6 割の上、いちばん高い席から 5 m 上に水平な板。奥の辺に柱
-  if(st.roof){const ym=Math.max(...top.map(v=>v.y))+5,cut=d0+dep*.4,rv=[];
-   for(let k=0;k<n;k++){const j=(k+1)%n,a=P[k],b=P[j];if(dv[k]>=cut)rv.push([a[0],a[1]]);
-    if((dv[k]-cut)*(dv[j]-cut)<0){const f=(cut-dv[k])/(dv[j]-dv[k]);rv.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f])}}
-   const R=rv.map(([x,z])=>V(x,ym,z));for(let k=0;k<R.length;k++)L(R[k],R[(k+1)%R.length]);
-   for(let k=0;k<n;k++)if(dv[k]>d1-3)L(top[k],V(P[k][0],ym,P[k][1]));
-   for(const t of THREE.ShapeUtils.triangulateShape(rv.map(([x,z])=>new THREE.Vector2(x,z)),[]))for(const q of t)rp.push(R[q].x,R[q].y,R[q].z)}}
+  // ガラスの部屋: 奥側 4 割の上。床はいちばん高い席の 4 m 上、2 階建てで高さ 8 m、前に 4 m 張り出すひさし。奥の辺に柱
+  if(st.suite){const cut=d0+dep*.6,rv=[],rd=[];
+   for(let k=0;k<n;k++){const j=(k+1)%n,a=P[k],b=P[j];if(dv[k]>=cut){rv.push([a[0],a[1]]);rd.push(dv[k])}
+    if((dv[k]-cut)*(dv[j]-cut)<0){const f=(cut-dv[k])/(dv[j]-dv[k]);rv.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]);rd.push(cut)}}
+   const y0=Math.max(...top.map(v=>v.y))+4,m=rv.length,lv=y=>rv.map(([x,z])=>V(x,y,z));
+   const F0=lv(y0),F1=lv(y0+4),F2=lv(y0+8);
+   // ひさし: 部屋の前の辺 (コースに近い頂点) を、コースのほうへ 4 m 出す。向きは輪郭の頂点の距離の差から
+   const cx=rv.reduce((s,q)=>s+q[0],0)/m,cz=rv.reduce((s,q)=>s+q[1],0)/m;
+   let fx=0,fz=0;for(let k=0;k<m;k++){const w=(Math.min(...rd)+1-rd[k]);if(w>0){fx+=(rv[k][0]-cx)*w;fz+=(rv[k][1]-cz)*w}}
+   const fl=Math.hypot(fx,fz)||1,ovh=rv.map(([x,z],k)=>rd[k]<cut+1?V(x+fx/fl*4,y0+8.4,z+fz/fl*4):V(x,y0+8.4,z));
+   for(let k=0;k<m;k++){const j=(k+1)%m;L(F0[k],F0[j]);L(F1[k],F1[j]);L(F2[k],F2[j]);L(ovh[k],ovh[j]);L(F0[k],F2[k]);L(F2[k],ovh[k]);
+    F(F0[k],F0[j],F2[j],F0[k],F2[j],F2[k])}
+   for(const t of THREE.ShapeUtils.triangulateShape(rv.map(([x,z])=>new THREE.Vector2(x,z)),[])){F(F0[t[0]],F0[t[1]],F0[t[2]]);for(const q of t)rp.push(ovh[q].x,ovh[q].y,ovh[q].z)}
+   // 柱: 部屋の下に 12 m おき。奥の辺と、前の辺
+   for(let k=0;k<m;k++){const j=(k+1)%m,len=Math.hypot(rv[j][0]-rv[k][0],rv[j][1]-rv[k][1]),c=Math.max(1,Math.round(len/12));
+    for(let u=0;u<c;u++){const x=rv[k][0]+(rv[j][0]-rv[k][0])*u/c,z=rv[k][1]+(rv[j][1]-rv[k][1])*u/c,dd=rd[k]+(rd[j]-rd[k])*u/c;
+     L(V(x,Math.max(g0+1.2+st.lift+(dd-d0)*slope,terrainAt(x,z)+1.2),z),V(x,y0,z))}}}}
  const gl=new THREE.BufferGeometry();gl.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));
  g.add(new THREE.LineSegments(gl,new THREE.LineBasicMaterial({color:0xffe2c4,transparent:true,opacity:.55})));
  const gf=new THREE.BufferGeometry();gf.setAttribute('position',new THREE.Float32BufferAttribute(fp,3));
