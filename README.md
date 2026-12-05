@@ -15,6 +15,8 @@
 
 ### 鈴鹿ワイヤーフレーム・オンボード (`suzuka-wire/`)
 
+🎬 MV「ONE LAP, ONE BEAT — SUZUKA」: https://youtu.be/GZ8CTLEZZz0
+
 鈴鹿サーキットをワイヤーフレームで再現し、オンボード視点で周回するデモです。three.js (r128, cdnjs から読み込み) を使っています。
 
 - [`suzuka-wire/index.html`](suzuka-wire/index.html): 本体。マシン (F1 / GT500 / Road car)、視点 (Onboard / Chase / Aerial)、再生速度、音量を切り替えられます。高低差とバンクは 4 倍に強調して表示し、路面は半透明の面で描いています。ドラッグで回転、ホイールかピンチで拡大。
