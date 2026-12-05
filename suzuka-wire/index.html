@@ -45,6 +45,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 .seg button[aria-pressed=true]{background:var(--red);color:#fff;font-weight:700}
 button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
 input[type=range]{flex:1;accent-color:var(--red);min-height:30px}
+.mini{background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer;min-height:36px;white-space:nowrap}.mini[aria-pressed=true]{background:var(--ink);color:#04060b}
 .val{width:3.6em;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 #pp{background:var(--ink);color:#04060b;border:0;border-radius:8px;padding:8px 12px;font:700 14px inherit;cursor:pointer;min-height:36px}
 details{font-size:12px;color:var(--dim)}
@@ -81,7 +82,7 @@ details p{margin:6px 0 0}
 <body>
 <div id="load">コースを生成しています…</div>
 <canvas id="gl"></canvas>
-<div class="hud" id="tl"><h1><b>SUZUKA</b> ワイヤーフレーム・オンボード</h1><p>鈴鹿サーキット 全長 5,807 m・高低差と路面バンク付きの近似モデル</p></div>
+<div class="hud" id="tl"><h1><b>SUZUKA</b> ワイヤーフレーム・オンボード</h1><p>鈴鹿サーキット 全長 5,807 m・高低差と路面バンクを4倍に強調した近似モデル</p></div>
 <div class="hud pan" id="lap"><div class="t" id="lt">0:00.000</div><div class="s" id="ls">前周 —</div><div id="ld"></div><div class="s" id="lp">理論ラップ —</div></div>
 <div class="hud" id="spd"><div class="v" id="sv">0</div><div class="u">km/h</div><div class="c" id="sc">メインストレート</div><div class="n" id="sn"></div></div>
 <div class="hud pan" id="map"><canvas id="mm"></canvas><canvas id="pf"></canvas><div class="lb"><span>標高</span><span id="el">— m</span></div></div>
@@ -90,8 +91,8 @@ details p{margin:6px 0 0}
  <div class="row opt"><span>マシン</span><div class="seg" id="car"><button data-v="f1" aria-pressed="true">F1</button><button data-v="gt">GT500</button><button data-v="road">市販車</button></div></div>
  <div class="row opt"><span>視点</span><div class="seg" id="view"><button data-v="on" aria-pressed="true">オンボード</button><button data-v="chase">後方</button><button data-v="top">俯瞰</button></div></div>
  <div class="row opt"><span>再生速度</span><input type="range" id="rate" min="0" max="8" step="1" value="4" aria-label="再生速度"><span class="val" id="rv">1×</span></div>
- <div class="row opt"><span>起伏強調</span><input type="range" id="ex" min="1" max="4" step="0.5" value="1" aria-label="高低差とバンクの強調倍率"><span class="val" id="exv">1×</span></div>
- <div class="row"><button id="pp" type="button">一時停止</button><details><summary>このモデルについて</summary><p>レイアウトは各コーナーの角度と半径から組み立てた近似で、全長を 5,807 m に合わせています。標高(約 30 m の高低差、1コーナー付近が最も低くスプーン付近が最も高い)とバンク角(1コーナー約5°、逆バンクは外向き)は公開情報をもとにした推定値です。速度はコーナー半径と横G・加減速の上限から計算したモデルで、実測テレメトリーではありません。観覧車・スタンドは雰囲気用の飾りです。</p></details></div>
+ <div class="row"><span>音量</span><input type="range" id="vol" min="0" max="100" step="1" value="60" aria-label="音量"><button id="mute" type="button" class="mini" aria-pressed="false">ミュート</button></div>
+ <div class="row"><button id="pp" type="button">一時停止</button><details><summary>このモデルについて</summary><p>レイアウトは各コーナーの角度と半径から組み立てた近似で、全長を 5,807 m に合わせています。標高(約 30 m の高低差、1コーナー付近が最も低くスプーン付近が最も高い)とバンク角(1コーナー約5°、逆バンクは外向き)は公開情報をもとにした推定値です。速度はコーナー半径と横G・加減速の上限から計算したモデルで、実測テレメトリーではありません。表示では高低差とバンクを4倍に強調しています。観覧車・スタンドは雰囲気用の飾りです。</p></details></div>
 </div>
 <div class="hud" id="judge"></div>
 <div class="hud pan" id="rh"><canvas id="lane"></canvas></div>
@@ -131,7 +132,7 @@ function setCar(c){car=c;const p=profile(CARS[c]);V=p.v;LIM=p.lim;lapRef=p.t;$('
   if(dec&&i0<0)i0=k;if(!dec&&i0>=0){if(V[i0%N]-V[i]>1.2){CUES.push({s:i0*DS%LEN,t:'off',v:V[i0%N]});CUES.push({s:i*DS,t:'on',v:V[i]})}i0=-1}}
  CUES.sort((a,b)=>a.s-b.s);if(world)buildCues();if(typeof resetPlay=='function')resetPlay()}
 // ---------- geometry ----------
-let EX=1,ymin=Math.min(...T.y);
+let EX=4,ymin=Math.min(...T.y);
 const P=[],F=[],R=[],U=new THREE.Vector3(0,1,0);
 function H(i){return ymin+(T.y[i]-ymin)*EX}
 function buildFrames(){P.length=F.length=R.length=0;
@@ -202,6 +203,9 @@ function build(){
   const pt=t=>c.clone().addScaledVector(ax,Math.cos(t)*rr).addScaledVector(up,Math.sin(t)*rr);
   for(let s2=0;s2<48;s2++){const t=s2/48*Math.PI*2,t2=(s2+1)/48*Math.PI*2;deco.add(pt(t),pt(t2));if(s2%2==0){deco.add(c,pt(t));const g0=pt(t).clone();deco.add(g0,g0.clone().add(new THREE.Vector3(0,-3,0)))}}
   const foot=c.clone();foot.y-=34;deco.add(c,foot.clone().addScaledVector(ax,14));deco.add(c,foot.clone().addScaledVector(ax,-14))}
+ {const pos=[];for(let i=0;i<N;i++){const j=(i+1)%N,a=edge(i,-W/2),b=edge(i,W/2),c=edge(j,-W/2),d=edge(j,W/2);pos.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z,b.x,b.y,b.z,d.x,d.y,d.z,c.x,c.y,c.z)}
+  const gs=new THREE.BufferGeometry();gs.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  const ms=new THREE.Mesh(gs,new THREE.MeshBasicMaterial({color:0x4a90c0,transparent:true,opacity:.15,side:THREE.DoubleSide,depthWrite:false}));world.add(ms)}
  world.add(segs(ter,0,1));world.add(segs(rib,0x2f5f7a));world.add(segs(rail,0x34506a));world.add(segs(road,0xdff4ff));world.add(segs(dash,0x8fb3c8));
  world.add(segs(curb,0));world.add(segs(misc,0xdff4ff));world.add(segs(red,0xff3340));world.add(segs(br,0xffb84a));world.add(segs(deco,0xa06ad8,.8));
  scene.add(world);
@@ -238,6 +242,34 @@ function drawHud(i){const dp=Math.min(devicePixelRatio,2);if(!mapImg)return;
  c=pf.getContext('2d');const w=pf.width,h=pf.height;c.clearRect(0,0,w,h);let lo=1e9,hi=-1e9;for(const v of T.y){lo=Math.min(lo,v);hi=Math.max(hi,v)}
  c.strokeStyle='rgba(160,200,230,.5)';c.lineWidth=1*dp;c.beginPath();for(let k=0;k<N;k+=4){const px=k/N*w,py=h-3*dp-(T.y[k]-lo)/(hi-lo)*(h-8*dp);k?c.lineTo(px,py):c.moveTo(px,py)}c.stroke();
  const px=i/N*w;c.fillStyle='#ff3340';c.fillRect(px-dp,0,2*dp,h);$('el').textContent='+'+(T.y[i]-lo).toFixed(1)+' m(最低点比)'}
+// ---------- sound (Web Audio, synthesized; starts on first user gesture) ----------
+const AU={ctx:null,vol:.6,mute:false};
+try{const s=JSON.parse(localStorage.getItem('suzuka-sound')||'null');if(s){AU.vol=s.v;AU.mute=s.m}}catch(e){}
+function audioInit(){if(AU.ctx)return;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=new C(),master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination);
+ const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1500;lp.Q.value=3;const eg=ctx.createGain();eg.gain.value=0;lp.connect(eg);eg.connect(master);
+ const o1=ctx.createOscillator();o1.type='sawtooth';const o2=ctx.createOscillator();o2.type='square';const g2=ctx.createGain();g2.gain.value=.35;o1.connect(lp);o2.connect(g2);g2.connect(lp);o1.start();o2.start();
+ const nb=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+ const ns=ctx.createBufferSource();ns.buffer=nb;ns.loop=true;const nf=ctx.createBiquadFilter();nf.type='bandpass';nf.frequency.value=700;nf.Q.value=.6;const ng=ctx.createGain();ng.gain.value=0;ns.connect(nf);nf.connect(ng);ng.connect(master);ns.start();
+ Object.assign(AU,{ctx,master,o1,o2,lp,eg,ng,nb});setVol()}catch(e){}}
+function setVol(){$('vol').value=Math.round(AU.vol*100);$('mute').setAttribute('aria-pressed',AU.mute);$('mute').textContent=AU.mute?'ミュート中':'ミュート';
+ try{localStorage.setItem('suzuka-sound',JSON.stringify({v:AU.vol,m:AU.mute}))}catch(e){}
+ if(AU.ctx){if(AU.ctx.state=='suspended')AU.ctx.resume();AU.master.gain.setTargetAtTime(AU.mute?0:AU.vol*AU.vol*.6,AU.ctx.currentTime,.05)}}
+const BASEHZ={f1:600,gt:400,road:250};
+function engineSound(v,thr,on){if(!AU.ctx)return;const c=CARS[car],t=AU.ctx.currentTime,n=8,span=c.vt/n,gear=Math.min(n-1,Math.floor(v/span)),f=(v-gear*span)/span;
+ const rpm=gear==0?.25+.75*f:.55+.45*f,fr=BASEHZ[car]*(.3+.7*rpm);
+ AU.o1.frequency.setTargetAtTime(fr,t,.02);AU.o2.frequency.setTargetAtTime(fr*.5,t,.02);AU.lp.frequency.setTargetAtTime(400+(thr?2800:900)*rpm,t,.05);
+ AU.eg.gain.setTargetAtTime(on?(thr?.5:.18):0,t,.06);AU.ng.gain.setTargetAtTime(on?Math.min(.3,v*v/25000):0,t,.1)}
+function sfx(kind){if(!AU.ctx)return;const ctx=AU.ctx,t=ctx.currentTime;
+ const tone=(f,dur,type,gv,dl=0)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t+dl);g.gain.linearRampToValueAtTime(gv,t+dl+.006);g.gain.exponentialRampToValueAtTime(.0001,t+dl+dur);o.connect(g);g.connect(AU.master);o.start(t+dl);o.stop(t+dl+dur+.05)};
+ if(kind=='PERFECT'){tone(1320,.2,'triangle',.5);tone(1980,.25,'triangle',.35,.06)}
+ else if(kind=='GREAT')tone(1100,.18,'triangle',.45);
+ else if(kind=='GOOD')tone(880,.15,'triangle',.4);
+ else if(kind=='MISS')tone(160,.28,'square',.22);
+ else if(kind=='SLIP'){const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=AU.nb;f.type='highpass';f.frequency.value=1800;g.gain.setValueAtTime(.55,t);g.gain.exponentialRampToValueAtTime(.001,t+.7);s.connect(f);f.connect(g);g.connect(AU.master);s.start(t);s.stop(t+.75)}
+ else if(kind=='LAP')[880,1100,1320,1760].forEach((f,k)=>tone(f,.25,'triangle',.4,k*.09))}
+$('vol').oninput=e=>{audioInit();AU.vol=e.target.value/100;if(AU.vol>0)AU.mute=false;setVol()};
+$('mute').onclick=()=>{audioInit();AU.mute=!AU.mute;setVol()};
+addEventListener('pointerdown',audioInit,true);addEventListener('keydown',audioInit,true);
 // ---------- view / controls ----------
 let rate=1,paused=false,sPos=0,lapT=0,best=null,last=null,mode='watch';
 // ---- play state. BUTTONS=1: release = brake. Ready for a 2-button layout (throttle + brake, release = coast).
@@ -248,7 +280,7 @@ function resetPlay(){PL.on=false;PL.s=0;PL.v=V?V[0]:0;PL.t=0;PL.slip=0;PL.combo=
 function setMode(m){mode=m;const p=m=='play';document.body.classList.toggle('play',p);$('go').style.display=p?'block':'none';$('rh').style.display=p?'block':'none';if(cueObj)cueObj.visible=p;
  $('lp').style.display='';if(p&&view=='top'){applyView('on');for(const x of $('view').children)x.setAttribute('aria-pressed',x.dataset.v=='on')}
  lapT=0;resetPlay()}
-function judgeShow(txt,col,sub){const j=$('judge');j.innerHTML='';j.style.color=col;j.append(txt);if(sub){const s=document.createElement('small');s.textContent=sub;j.append(s)}j.classList.add('on');clearTimeout(judgeShow.t);judgeShow.t=setTimeout(()=>j.classList.remove('on'),450)}
+function judgeShow(txt,col,sub){sfx(String(txt).split(' ')[0]);const j=$('judge');j.innerHTML='';j.style.color=col;j.append(txt);if(sub){const s=document.createElement('small');s.textContent=sub;j.append(s)}j.classList.add('on');clearTimeout(judgeShow.t);judgeShow.t=setTimeout(()=>j.classList.remove('on'),450)}
 const JC={PERFECT:'#7dffb0',GREAT:'#8fd8ff',GOOD:'#ffe27a',MISS:'#ff5a64'};
 function grade(type){// press/release event -> nearest unjudged cue of that type
  let bi=-1,bd=1e9;CUES.forEach((q,k)=>{if(q.t!=type||PL.done.has(k))return;let d=PL.s-q.s;if(d>LEN/2)d-=LEN;if(d<-LEN/2)d+=LEN;if(Math.abs(d)<Math.abs(bd)){bd=d;bi=k}});
@@ -271,8 +303,6 @@ function seg(id,fn){$(id).addEventListener('click',e=>{const b=e.target.closest(
 function applyView(v){view=v;cock.visible=v=='on';carObj.visible=v!='on';$('hint').style.display=v=='top'?'block':'none';scene.fog.density=v=='top'?.00018:(v=='chase'?.0009:.0011)}
 seg('car',setCar);seg('view',applyView);
 $('rate').oninput=e=>{rate=RATES[+e.target.value];$('rv').textContent=rate+'×'};
-$('ex').onchange=e=>{EX=+e.target.value;$('exv').textContent=EX+'×';build()};
-$('ex').oninput=e=>{$('exv').textContent=e.target.value+'×'};
 $('pp').onclick=()=>{paused=!paused;$('pp').textContent=paused?'再開':'一時停止'};
 let orb={th:.6,ph:1.0,d:1500},drag=null;
 const cv=$('gl');
@@ -335,11 +365,12 @@ function frame(now){const dt=Math.min(.05,(now-prev)/1000);prev=now;
  else{const ctr=A.p;cam.position.set(ctr.x+orb.d*Math.sin(orb.ph)*Math.cos(orb.th),ctr.y+orb.d*Math.cos(orb.ph),ctr.z+orb.d*Math.sin(orb.ph)*Math.sin(orb.th));cam.up.set(0,1,0);cam.lookAt(ctr)}
  if(carObj.visible){carObj.position.copy(A.p);carObj.up.copy(upv);carObj.lookAt(tmp.copy(A.p).add(A.fw));carObj.rotateY(Math.PI)}
  ren.render(scene,cam);
+ if(play)engineSound(v,inp.thr&&PL.slip<=0,PL.on&&!paused);else engineSound(v,V[(i+3)%N]>=V[i],!paused);
  $('sv').textContent=Math.round(v*3.6);$('lt').textContent=fmt(lapT);
  const ci=cornerInfo(i);$('sc').textContent=ci.cur||' ';$('sn').textContent=ci.next?('次は '+ci.next.n+'まで '+Math.round(ci.next.d)+' m'):'';
  if((acc++)%3==0)drawHud(i);
  requestAnimationFrame(frame)}
-setCar('f1');build();applyView(view);setMode(mode);resize();$('load').remove();requestAnimationFrame(frame);
+setCar('f1');build();applyView(view);setMode(mode);setVol();resize();$('load').remove();requestAnimationFrame(frame);
 }
 </script>
 </body>
