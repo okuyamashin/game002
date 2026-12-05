@@ -46,6 +46,16 @@ python3 export.py  # 全長を 5,807 m に合わせ、標高とバンクを付�
 python3 build.py   # tpl.html + track.json → index.html
 ```
 
+## シェア画像 (OGP)
+
+X などで URL を貼ったときに出るカード画像を各ページに設定しています (`og:image` と `twitter:card=summary_large_image`)。画像は 1200×630 の PNG です。
+
+- トップ: [`og.png`](og.png)
+- 鈴鹿: [`suzuka-wire/og.png`](suzuka-wire/og.png)
+- シェイプトウィーン (負荷テストも共用): [`wire-tween/og.png`](wire-tween/og.png)
+
+メタタグの URL は `https://okuyamashin.github.io/game002/` を前提にした絶対 URL です。公開先を変えたときは各 HTML の `og:url` / `og:image` / `twitter:image` も直してください (鈴鹿は `tpl.html` を直して `build.py`)。
+
 ## 開き方
 
 - ファイルをダウンロードして、各 `index.html` をブラウザで開くだけで動きます (鈴鹿はネット接続が必要です。three.js を CDN から読み込むため)。
