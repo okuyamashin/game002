@@ -20,6 +20,8 @@ canvas{width:100%;height:100%;display:block;image-rendering:pixelated;touch-acti
 button,label.btn{font:700 13px system-ui,sans-serif;color:#fff;background:#221d44;border:1px solid #3d3670;border-radius:6px;padding:8px 11px;cursor:pointer;user-select:none;-webkit-user-select:none}
 button:hover,label.btn:hover{background:#2e2760}
 button.on{background:#e0287a;border-color:#ff5fa8}
+button:disabled{opacity:.45;cursor:default}
+button:disabled:hover{background:#221d44}
 input[type=range]{width:min(180px,36vw);accent-color:#e0287a}
 .lab{font-size:13px;color:#b8b2e0}
 .body .num{min-width:3.2em;font-size:12px}
@@ -40,6 +42,7 @@ input[type=file]{display:none}
   <div id="panel">
     <div class="row" id="moves"></div>
     <div class="row">
+      <button id="start">スタート</button>
       <span class="lab">テンポ</span>
       <input type="range" id="bpm" min="70" max="180" step="1" value="120">
       <span class="num" id="bpmN">120</span>
@@ -71,7 +74,7 @@ input[type=file]{display:none}
 // ---------- 状態 ----------
 const PAL = { top: [196, 40, 40], pants: [40, 52, 112], belt: [24, 22, 22], under: [36, 36, 48], skin: [232, 184, 148], hair: [32, 26, 22], arm: [232, 184, 148], glove: [150, 24, 24], shoe: [34, 34, 38], hakama: [46, 50, 92], hakamaIn: [30, 32, 58], himo: [28, 30, 56], gi: [236, 232, 220], giIn: [170, 166, 158], giEdge: [192, 184, 166] };
 let MODEL = buildModel(PAL), SKINS = buildSkins(PAL), CLOTHES = buildClothes(PAL), SKIN_ON = true, CLOTH_MODE = 1, HAKAMA_MODE = 0;   // 服 0 なし / 1 タイト / 2 道着、袴 0 なし / 1 行灯 / 2 馬乗
-const S = { bpm: 120, beat: 0, auto: true, cur: 0, prev: 0, switchAt: -9, seg: -1, off: 0 };
+const S = { bpm: 120, beat: 0, auto: true, cur: 0, prev: 0, switchAt: -9, seg: -1, off: 0, started: false };
 const cam = { yaw: 0.35, pitch: 0.12, zoom: 1, idle: 0, close: false, focus: 'head', focusOff: 0.12, t: [0, 0.9, 0, 3.4] };
 const au = new Audio();
 let lastOut = null;
@@ -155,13 +158,17 @@ function render(dt) {
 const $ = id => document.getElementById(id);
 const movesEl = $('moves');
 function buildMoveButtons() {
-  movesEl.innerHTML = `<button data-mode="1">${MODE_NAME[MODE]} ⇄</button><button data-i="-1">おまかせ</button>` + MOVES.map((m, i) => `<button data-i="${i}">${m.name}</button>`).join('');
+  const lock = S.started ? ' disabled' : '';
+  movesEl.innerHTML = `<button data-mode="1"${lock}>${MODE_NAME[MODE]}${S.started ? '' : ' ⇄'}</button><button data-i="-1">おまかせ</button>` + MOVES.map((m, i) => `<button data-i="${i}">${m.name}</button>`).join('');
 }
-const MODE_NAME = { dance: 'ダンス', box: 'ボクシング', karate: '空手' }, MODE_NEXT = { dance: 'box', box: 'karate', karate: 'dance' };
-// ダンス → ボクシング → 空手 の切り替え：振り付けの一覧を入れ替える（いまの姿勢から1拍かけてつなぐ）
+const MODE_NAME = { dance: 'ダンス', box: 'ボクシング', karate: '空手', mix: '＋ボクシング＋ダンス' };
+const MODE_NEXT = { dance: 'box', box: 'karate', karate: 'mix', mix: 'dance' };
+const MODE_MOVES = { dance: DANCE_MOVES, box: BOX_MOVES, karate: KARATE_MOVES, mix: BOX_MOVES.concat(DANCE_MOVES) };
+// ダンス → ボクシング → 空手 → ＋ボクシング＋ダンス の切り替え：振り付けの一覧を入れ替える（いまの姿勢から1拍かけてつなぐ）
 function setMode(m) {
+  if (S.started || !MODE_MOVES[m]) return;
   const from = danceOut(S.beat);
-  MODE = m; MOVES = { dance: DANCE_MOVES, box: BOX_MOVES, karate: KARATE_MOVES }[m];
+  MODE = m; MOVES = MODE_MOVES[m];
   S.cur = 0; S.prev = 0; S.seg = Math.floor(S.beat / 8); S.switchAt = S.beat; S.fromPose = from;
   buildMoveButtons(); refreshButtons();
 }
@@ -170,6 +177,12 @@ function refreshButtons() {
   for (const b of movesEl.children) { if (b.dataset.mode) continue; const i = +b.dataset.i; b.classList.toggle('on', i === -1 ? S.auto : !S.auto && i === S.cur); }
   $('move').textContent = MOVES[S.cur].name;
 }
+$('start').addEventListener('click', () => {
+  if (S.started) return;
+  S.started = true;
+  $('start').disabled = true;
+  buildMoveButtons(); refreshButtons();
+});
 movesEl.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.mode) { setMode(MODE_NEXT[MODE]); return; }
@@ -311,7 +324,7 @@ function frame(now) {
   const n = Math.floor(S.beat), on = S.beat - n < 0.25;
   dots.forEach((d, i) => d.classList.toggle('on', on && ((n % 4) + 4) % 4 === i));
   fpsN++; fpsT += dt; if (fpsT >= 0.5) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; }
-  $('info').innerHTML = `${W}×${H} ${SMOOTH ? 'グーロー' : 'フラット'} / ${fps} fps / 描画 ${ms.toFixed(1)} ms / ${polyCount()} ポリゴン<br>1〜${MOVES.length} 振り付け  0 おまかせ  スペース タップ  R 解像度  G 陰影  S 角数  K 皮  C 服  H 袴  B 種目（ダンス・ボクシング・空手）  F 顔アップ  J 頭 新/旧  W ワイヤー`;
+  $('info').innerHTML = `${W}×${H} ${SMOOTH ? 'グーロー' : 'フラット'} / ${fps} fps / 描画 ${ms.toFixed(1)} ms / ${polyCount()} ポリゴン<br>1〜${MOVES.length} 振り付け  0 おまかせ  スペース タップ  R 解像度  G 陰影  S 角数  K 皮  C 服  H 袴  B 種目（ダンス・ボクシング・空手・＋ボクシング＋ダンス）${S.started ? '  スタート後は種目固定' : ''}  F 顔アップ  J 頭 新/旧  W ワイヤー`;
   requestAnimationFrame(frame);
 }
 refreshButtons();

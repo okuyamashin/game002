@@ -92,14 +92,14 @@ function blockMove(nb, sched, st = ST.zen) {
   };
 }
 // 組み合わせ：atk が攻め、def が受け。def は lag 拍あとの時刻で動かす（受けの決めが、突き・蹴りの届く瞬間に重なるように）
-// 受けの決めは拍の 0.6。突きが伸び切るのは 逆突き 0.15・刻み突き 0.22、蹴りが伸び切るのは 前蹴り 0.48・回し蹴り 0.38
+// 受けの決めは拍の 0.6。突きが伸び切るのは 逆突き 0.15・刻み突き 0.22、蹴りが伸び切るのは 前蹴り 0.48・回し蹴り 0.52
 const PAIRS = [
   { atkName: '追い突き', defName: '下がって外受け', atk: oiZuki, def: ukeStep('soto', ST.zen), lag: 2 },   // 攻めが2歩出る間に、受けは2歩下がる
   { atkName: '逆突き', defName: '中段外受け', atk: gyakuZuki, def: blockMove(2, [{ kind: 'soto', s: 'L' }, null]), lag: 0.6 - 0.15, room: -0.1 },   // 間合いを詰めて、拳が胴に入る
   { atkName: '刻み突き→逆突き', defName: '揚げ受け→外受け', atk: t => kizami(t, true),
     def: blockMove(4, [{ kind: 'age', s: 'R' }, { kind: 'soto', s: 'L' }, null, null]), lag: 0.6 - 0.22 },
   { atkName: '前蹴り', defName: '下段払い', atk: t => KICK_MOVES.mae.f(t), def: blockMove(2, [{ kind: 'gedan', s: 'L' }, null]), lag: 0.6 - 0.48, room: 0 },   // 間合いを詰めて、足先が胴に届く
-  { atkName: '回し蹴り', defName: '上段揚げ受け', atk: t => KICK_MOVES.mawashi.f(t), def: blockMove(2, [{ kind: 'age', s: 'L' }, null]), lag: 0.6 - 0.38, room: 0.15 },   // 回し蹴りは頭の高さ、蹴り足の側（受けの左）で受ける
+  { atkName: '回し蹴り', defName: '上段揚げ受け', atk: t => KICK_MOVES.mawashi.f(t), def: blockMove(2, [{ kind: 'age', s: 'L' }, null]), lag: 0.6 - 0.52, room: 0.15 },   // 回し蹴りは頭の高さ、蹴り足の側（受けの左）で受ける
 ];
 
 // ---------- 二人 ----------

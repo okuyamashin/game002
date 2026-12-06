@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ポリゴン人形 — 一つボタンの組手</title>
+<title>一指組手</title>
 <style>
 html,body{margin:0;height:100%;background:#07060f;color:#eee;font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
 #app{position:fixed;inset:0;display:flex;flex-direction:column}
@@ -39,8 +39,11 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 #big span{font-size:clamp(12px,2vw,20px);color:#eee;text-shadow:0 2px 0 #000}
 #rules{position:absolute;left:8%;right:8%;bottom:6%;background:rgba(14,8,4,.6);border-radius:10px;padding:1% 2%;font-size:clamp(10px,1.4vw,14px);line-height:1.6;color:#ddd;text-shadow:0 1px 0 #000;text-align:center;pointer-events:none}
 #rules:empty{display:none}
-#panel{flex:none;background:#110f22;border-top:1px solid #2a2550;padding:10px 12px;display:flex;justify-content:center}
-#go{font:900 clamp(16px,2.4vw,24px) system-ui,sans-serif;color:#fff;background:#e0287a;border:2px solid #ff7fb8;border-radius:12px;padding:12px 0;width:min(520px,90%);cursor:pointer}
+#panel{flex:none;background:#110f22;border-top:1px solid #2a2550;padding:10px 12px;display:flex;flex-direction:column;align-items:center;gap:8px}
+#sport{font:700 clamp(13px,1.8vw,16px) system-ui,sans-serif;color:#fff;background:#221d44;border:1px solid #3d3670;border-radius:12px;padding:8px 14px;width:min(520px,90%);cursor:pointer}
+#sport:disabled{opacity:.45;cursor:default}
+#bar{display:flex;width:min(520px,90%);gap:10px}
+#go{font:900 clamp(16px,2.4vw,24px) system-ui,sans-serif;color:#fff;background:#e0287a;border:2px solid #ff7fb8;border-radius:12px;padding:12px 0;flex:1;cursor:pointer}
 #go:active{transform:translateY(2px)}
 #snd{margin-left:10px;font:700 clamp(12px,1.6vw,15px) system-ui,sans-serif;color:#fff;background:#221d44;border:1px solid #3d3670;border-radius:12px;padding:0 14px;cursor:pointer;white-space:nowrap}
 #snd.off{color:#999;background:#16132c}
@@ -56,7 +59,10 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
     <div id="big"></div>
     <div id="rules"></div>
   </div></div>
-  <div id="panel"><button id="go">技を出す（スペース）</button><button id="snd" title="音のあり・なし（M）"></button></div>
+  <div id="panel">
+    <button id="sport" type="button">空手 ⇄</button>
+    <div id="bar"><button id="go">技を出す（スペース）</button><button id="snd" title="音のあり・なし（M）"></button></div>
+  </div>
 </div>
 <!-- 人形のエンジン（形・骨格・振り付け・布・描画）は dance.html・duo.html と共有 -->
 <script src="doll.js"></script>
@@ -94,8 +100,13 @@ const clonePose = o => Object.assign({}, o, { p: Object.fromEntries(Object.entri
 // 構え：組手立ち。前の拳は顔の前、後ろの拳はみぞおちの前（腕を伸ばさないので、二人の腕が重ならない）
 const KAMAE_YAW = -0.55;
 const REST = () => ({ L: { arm: [-1.15, -0.35, 0.05], fore: [-1.3, 0, 0], hand: [0, 0, 0] }, R: { arm: [-0.6, 0.45, 0.05], fore: [-2.15, 0, 0], hand: [0, 0, 0] } });
-const IDLE = KARATE_MOVES.find(m => m.id === 'kumite').f;
-const idleOut = t => IDLE(t);
+// 種目：始める前だけ切り替えられる。ダンスは立ちの弾み、ボクシングは構え、空手は組手立ち
+let SPORT = 'karate';                                          // doll.js の MODE（ダンス画面の種目）とは別
+function idleOut(t) {
+  if (SPORT === 'box' || SPORT === 'mix') return BOX_MOVES.find(m => m.id === 'guard').f(t);
+  if (SPORT === 'dance') return DANCE_MOVES.find(m => m.id === 'bounce').f(t);
+  return KARATE_MOVES.find(m => m.id === 'kumite').f(t);
+}
 // 受け1回：τ=0 で構えから準備、0.6 で決め、1 から構えへ戻して 1.75 で終わり（duo.html の blockMove と同じ時間割）
 function blockOut(kind, tau, t) {
   const p = kBase(t), K = ukeKF()[kind], R = REST();
@@ -139,15 +150,42 @@ const tipOf = (o, part) => { const A = poseWm(placeOut(clonePose(o), HOME)), s =
 // fn(τ)：τ は技の中の拍。peak：拳・足先がいちばん前に出る τ（測る）。len：構えに戻り始める τ。
 // lead：押してから技の τ=0 まで（その間に構えから寄せる）。押してから当たるまで = lead + peak
 // block：受ける側が自動で出す受け。beats：相性で勝つ相手
+const boxAtk = (id, name, part, len, hitAt, block) => ({ name, fn: BOX_MOVES.find(m => m.id === id).f, part, len, hitAt, block, beats: '' });
 const MOVES_G = {
+  jab: boxAtk('jab', 'ジャブ', '拳L', 1.4, 0.35, 'soto'),
+  straight: boxAtk('straight', 'ストレート', '拳R', 1.4, 0.4, 'soto'),
+  hook: boxAtk('hook', '左フック', '拳L', 1.4, 0.4, 'uchi'),
+  upper: boxAtk('upper', '右アッパー', '拳R', 1.4, 0.42, 'age'),
+  hookR: boxAtk('hookR', '右フック', '拳R', 1.4, 0.4, 'uchi'),
+  upperL: boxAtk('upperL', '左アッパー', '拳L', 1.4, 0.42, 'age'),
+  bodyhook: boxAtk('bodyhook', 'ボディフック', '拳L', 1.4, 0.4, 'gedan'),
+  bodyupper: boxAtk('bodyupper', 'ボディアッパー', '拳R', 1.4, 0.42, 'gedan'),
+  bodystr: boxAtk('bodystr', 'ボディストレート', '拳R', 1.4, 0.4, 'soto'),
+  overhand: boxAtk('overhand', 'オーバーハンド', '拳R', 1.4, 0.45, 'age'),
+  onetwo: boxAtk('onetwo', 'ワンツー', '拳R', 2.6, 1.3, 'soto'),
+  stepin12: boxAtk('stepin12', 'ステップイン・ワンツー', '拳R', 2.6, 1.2, 'soto'),
   kizami:  { name: '刻み突き', fn: t => kizami(t, false), part: '拳L', len: 0.8, hitAt: 0.32, block: 'age', beats: 'mawashi' },
   gyaku:   { name: '逆突き', fn: gyakuZuki, part: '拳R', len: 1.75, hitAt: 0.42, block: 'soto', beats: 'kizami' },
   mae:     { name: '前蹴り', fn: t => KICK_MOVES.mae.f(t), part: '足R', len: 0.97, hitAt: 0.55, block: 'gedan', beats: 'gyaku' },
   mawashi: { name: '回し蹴り', fn: t => KICK_MOVES.mawashi.f(t), part: '足R', len: 0.86, hitAt: 0.5, block: 'age', beats: 'mae' },
 };
-const MOVE_IDS = Object.keys(MOVES_G);
+for (const m of DANCE_MOVES) MOVES_G[m.id] = { name: m.name, fn: m.f, part: '拳R', len: 2, hitAt: 1, block: 'soto', beats: '' };
+const MODE_NAME = { dance: 'ダンス', box: 'ボクシング', karate: '空手', mix: '＋ボクシング＋ダンス' };
+const MODE_NEXT = { dance: 'box', box: 'karate', karate: 'mix', mix: 'dance' };
+const BOX_IDS = ['jab', 'straight', 'hook', 'upper', 'hookR', 'upperL', 'bodyhook', 'bodyupper', 'bodystr', 'overhand', 'onetwo', 'stepin12'];
+const DANCE_IDS = DANCE_MOVES.map(m => m.id);
+const MODE_IDS = { dance: DANCE_IDS, box: BOX_IDS, karate: ['kizami', 'gyaku', 'mae', 'mawashi'], mix: BOX_IDS.concat(DANCE_IDS) };
+let MOVE_IDS = MODE_IDS.karate.slice();
 // 相性：1 なら a の勝ち、-1 なら b の勝ち、0 は相打ち
-const affinity = (a, b) => MOVES_G[a].beats === b ? 1 : MOVES_G[b].beats === a ? -1 : 0;
+// 空手は決めた相性。ほかの種目は、並びの次の技が勝つ
+const affinity = (a, b) => {
+  if (SPORT === 'karate') return MOVES_G[a].beats === b ? 1 : MOVES_G[b].beats === a ? -1 : 0;
+  const i = MOVE_IDS.indexOf(a), j = MOVE_IDS.indexOf(b);
+  if (i < 0 || j < 0) return 0;
+  if ((i + 1) % MOVE_IDS.length === j) return 1;
+  if ((j + 1) % MOVE_IDS.length === i) return -1;
+  return 0;
+};
 // 立つ距離：前蹴りが、踏み込まずに胴へ届く距離。突きは届く分だけ踏み込み、回し蹴りは少し下がって蹴る
 let GAP = 1;
 function measureMoves() {
@@ -159,11 +197,13 @@ function measureMoves() {
     for (let t = 0; t < m.len; t += 0.01) xs.push(tipOf(m.fn(t), m.part));
     const best = Math.max(...xs), at = xs.findIndex(x => x > best - 0.01) * 0.01;   // 伸び切った最初の瞬間（極めで止めている間ではなく）
     m.peak = at; m.reach = best;
-    m.lead = Math.max(0.08, m.hitAt - at);                     // 押してから当たるまでを hitAt にそろえる（寄せる間は最低 0.08 拍）
+    if (m.aim == null) m.aim = m.hitAt;                        // 種目を切り直しても、狙ったタイミングが伸びない
+    m.lead = Math.max(0.08, m.aim - at);                       // 押してから当たるまでを aim にそろえる（寄せる間は最低 0.08 拍）
     m.hitAt = m.lead + at;
     m.end = m.lead + m.len;
   }
-  GAP = (MOVES_G.mae.reach + front - 0.03) / 2;                // 中心から一人までの距離
+  const ref = MOVE_IDS.includes('mae') ? MOVES_G.mae.reach : Math.max(...MOVE_IDS.map(id => MOVES_G[id].reach));
+  GAP = MOVE_IDS.includes('mae') ? (ref + front - 0.03) / 2 : clamp((ref + front - 0.03) / 2, 0.62, 1.2);
   for (const id of MOVE_IDS) { const m = MOVES_G[id]; m.step = 2 * GAP - front + 0.03 - m.reach; }
 }
 measureMoves();
@@ -174,7 +214,7 @@ const mkFighter = (name, sg, pal) => ({ name, sg, pal, clothes: buildClothes(pal
   act: null, mix: null, last: null, fall: null, hits: 0, blocks: 0, queue: [], idleSince: 0 });
 const FIGHTERS = [mkFighter('あなた', -1, PAL), mkFighter('相手', 1, PAL_B)];
 const [YOU, CPU] = FIGHTERS;
-const S = { beat: 0, time: 0, phase: 'title', overAt: 0, winner: null };
+const S = { beat: 0, time: 0, phase: 'title', overAt: 0, winner: null, started: false };
 const other = fi => fi === YOU ? CPU : YOU;
 // NEXT：4つの技を混ぜた袋から順に出す（テトリスの7種の袋と同じ考え）
 function refill(fi) { while (fi.queue.length < 4) { const bag = MOVE_IDS.slice(); for (let i = bag.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [bag[i], bag[j]] = [bag[j], bag[i]]; } fi.queue.push(...bag); } }
@@ -447,26 +487,44 @@ function sideHTML(fi) {
     <div class="meter">受け ${bar} ${fi.blocks}</div>
     <div class="next">${nx}</div>`;
 }
-const RULES_TXT = `ボタン1つ：押すと NEXT の技を出す。押さなければ自動で受ける<br>
+function rulesTxt() {
+  const aff = SPORT === 'karate'
+    ? 'ほぼ同時なら相性：刻み突き ＞ 回し蹴り ＞ 前蹴り ＞ 逆突き ＞ 刻み突き'
+    : 'ほぼ同時なら相性：並びの次の技が勝つ';
+  return `ボタン1つ：押すと NEXT の技を出す。押さなければ自動で受ける<br>
   相手の技が<b>当たる直前</b>に押すと、受けてから反撃してクリーンヒット。一撃で終わり<br>
   相手の技の出かかりや戻りに当てるとヒット（${RULE.hits} 回で負け）<br>
-  受けは ${RULE.blocks} 回で負け（打たないと負ける）。ほぼ同時なら相性：刻み突き ＞ 回し蹴り ＞ 前蹴り ＞ 逆突き ＞ 刻み突き`;
+  受けは ${RULE.blocks} 回で負け（打たないと負ける）。${aff}<br>
+  始める前に種目を選ぶ（B または上のボタン）。始めたら種目は固定`;
+}
 let hudKey = '';
 function hud() {
-  const key = [S.phase, ...FIGHTERS.flatMap(f => [f.hits, f.blocks, f.queue.slice(0, 3).join()])].join('|');
+  const key = [S.phase, SPORT, S.started, ...FIGHTERS.flatMap(f => [f.hits, f.blocks, f.queue.slice(0, 3).join()])].join('|');
   if (key !== hudKey) {
     hudKey = key;
     $('sideA').innerHTML = sideHTML(YOU); $('sideB').innerHTML = sideHTML(CPU);
-    $('rules').innerHTML = S.phase === 'title' ? RULES_TXT : '';
+    $('rules').innerHTML = S.phase === 'title' ? rulesTxt() : '';
   }
+  const sport = $('sport'), label = MODE_NAME[SPORT] + (S.started ? '' : ' ⇄');
+  if (sport.textContent !== label) sport.textContent = label;
+  sport.disabled = S.started;
   let big = '';
-  if (S.phase === 'title') big = `<b>組手</b><span>スペースかボタンで始める</span>`;
+  if (S.phase === 'title') big = `<b>一指組手</b><span>${MODE_NAME[SPORT]}　スペースかボタンで始める</span>`;
   if (S.phase === 'over' && S.time - S.overAt > 1.2) big = `<b>${S.winner === YOU ? '勝ち' : '負け'}</b><span>スペースかボタンでもう一度</span>`;
   if ($('big').innerHTML !== big) $('big').innerHTML = big;
   if (popT && S.time > popT) { $('pop').classList.remove('on'); popT = 0; }
   $('go').textContent = S.phase === 'fight' ? (YOU.pending ? `受けて${MOVES_G[YOU.pending.id].name}で返す！` : `${MOVES_G[YOU.queue[0]].name}を出す（スペース）`) : S.phase === 'title' ? '始める（スペース）' : 'もう一度（スペース）';
 }
+function applyMode(m) {
+  if (S.started || S.phase !== 'title' || !MODE_IDS[m]) return;
+  SPORT = m; MOVE_IDS = MODE_IDS[m].slice();
+  measureMoves();
+  for (const fi of FIGHTERS) { fi.place.x = fi.sg * GAP; fi.queue = []; }
+  DOJO = buildDojo();
+  hudKey = '';
+}
 function start() {
+  S.started = true;
   for (const fi of FIGHTERS) { fi.act = null; fi.mix = null; fi.fall = null; fi.hits = 0; fi.blocks = 0; fi.queue = []; fi.pending = null; refill(fi); }
   cpu.plan = null; cpu.nextIdle = S.beat + rnd(1.5, 3);
   S.phase = 'fight'; S.winner = null;
@@ -546,7 +604,7 @@ function buildDojo() {
   for (const [y, w] of [[2.02, 1.3], [1.83, 1.5], [1.64, 1.1]]) quad([-w / 2, y - 0.035, fz - 0.02], [w / 2, y - 0.035, fz - 0.02], [w / 2, y + 0.035, fz - 0.02], [-w / 2, y + 0.035, fz - 0.02], N, [40, 34, 30]);
   return mk(T, C);
 }
-const DOJO = buildDojo();
+let DOJO = buildDojo();
 
 // ---------- 描画 ----------
 const cam ={ yaw: 0, pitch: 0.12, zoom: 1, t: [0, 0.85, 0, 4.2] };
@@ -593,9 +651,11 @@ function render(dt) {
 
 // ---------- 操作：ボタン1つ（スペース・エンター・画面を押す） ----------
 $('go').addEventListener('pointerdown', e => { e.preventDefault(); button(); });
+$('sport').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); applyMode(MODE_NEXT[SPORT]); $('sport').blur(); });
 cv.addEventListener('pointerdown', e => { e.preventDefault(); button(); });
 addEventListener('keydown', e => {
   if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); button(); }
+  if (e.key.toLowerCase() === 'b' && !e.repeat) applyMode(MODE_NEXT[SPORT]);
   if (e.key.toLowerCase() === 'm' && !e.repeat) { SFX.toggle(); showSnd(); }
 });
 // 音のあり・なし
