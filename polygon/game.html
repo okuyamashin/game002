@@ -8,7 +8,10 @@
 html,body{margin:0;height:100%;background:#07060f;color:#eee;font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
 #app{position:fixed;inset:0;display:flex;flex-direction:column}
 #view{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
-#stage{position:relative;height:100%;max-width:100%;aspect-ratio:4/3}
+#stage{position:relative;flex:none}   /* 大きさは fitStage で、縦横比を保ったまま枠に収める */
+body.tall .side{width:44%;font-size:90%}
+body.tall .card.n2{display:none}
+body.tall #rules{bottom:3%;left:4%;right:4%}
 canvas{width:100%;height:100%;display:block;touch-action:none}
 .side{position:absolute;top:2%;width:38%;pointer-events:none;text-shadow:0 2px 0 #000,0 0 10px #000;background:rgba(14,8,4,.55);border-radius:10px;padding:.6% 1.2% 1%}
 #sideA{left:2%} #sideB{right:2%;text-align:right}
@@ -25,7 +28,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 .next{margin-top:8px;display:flex;gap:6px;align-items:center}
 #sideB .next{justify-content:flex-end}
 .next .lab{font-size:clamp(9px,1.2vw,12px);color:#aaa;font-weight:700}
-.card{font-weight:800;font-size:clamp(11px,1.6vw,17px);padding:3px 8px;border-radius:6px;background:#221d44e0;border:1px solid #5c54a0;color:#fff}
+.card{white-space:nowrap;font-weight:800;font-size:clamp(11px,1.6vw,17px);padding:3px 8px;border-radius:6px;background:#221d44e0;border:1px solid #5c54a0;color:#fff}
 .card.first{background:#e0287a;border-color:#ff7fb8}
 .card.later{opacity:.6;font-size:clamp(9px,1.25vw,13px)}
 #pop{position:absolute;left:0;right:0;top:30%;text-align:center;font-weight:900;font-style:italic;font-size:clamp(24px,6vw,64px);color:#fff;pointer-events:none;opacity:0;transition:opacity .15s}
@@ -366,7 +369,7 @@ function sideHTML(fi) {
   refill(fi);
   const pips = Array.from({ length: RULE.hits }, (_, i) => `<i class="pip ${i < fi.hits ? 'on' : ''}"></i>`).join('');
   const bar = `<span class="bar"><i style="width:${100 * fi.blocks / RULE.blocks}%"></i></span>`;
-  const next = fi.queue.slice(0, 3).map((id, i) => `<span class="card ${i ? 'later' : 'first'}">${MOVES_G[id].name}</span>`);
+  const next = fi.queue.slice(0, 3).map((id, i) => `<span class="card ${i ? 'later' : 'first'} n${i}">${MOVES_G[id].name}</span>`);
   const nx = fi === YOU ? `<span class="lab">NEXT</span>${next.join('')}` : `${next.reverse().join('')}<span class="lab">NEXT</span>`;
   return `<div class="name">${fi.name}</div>
     <div class="meter">ヒット <span class="pips">${pips}</span></div>
@@ -520,6 +523,25 @@ function render(dt) {
 $('go').addEventListener('pointerdown', e => { e.preventDefault(); button(); });
 cv.addEventListener('pointerdown', e => { e.preventDefault(); button(); });
 addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); button(); } });
+
+// ---------- 画面の大きさ ----------
+// 横長：1280×960（4:3）。縦長（スマホを縦に持つ）：幅 720 で画面と同じ縦横比に描き直し、カメラを引いて二人を横いっぱいに、
+// 上の壁のあたりに表示を置く。どちらも縦横比を保ったまま、空いている所いっぱいに広げる
+const VIEWS = {
+  wide: { w: 1280, h: 960, zoom: 1, ty: 0.85 },
+  tall: { w: 720, h: 960, zoom: 1.32, ty: 1.2 },          // h は画面の縦横比に合わせて伸ばす（960〜1440）。そのぶんカメラを引く
+};
+let viewMode = 'wide';
+function fitStage() {
+  const r = $('view').getBoundingClientRect(), mode = r.width < r.height ? 'tall' : 'wide', v = Object.assign({}, VIEWS[mode]);
+  if (mode === 'tall') { v.h = Math.round(clamp(v.w * r.height / r.width, 960, 1440) / 8) * 8; v.zoom *= v.h / 960; v.ty += 0.5 * (v.h / 960 - 1); }
+  if (W !== v.w || H !== v.h) { viewMode = mode; setRes(v.w, v.h); cam.zoom = v.zoom; cam.t[1] = v.ty; }
+  const k = Math.min(r.width / v.w, r.height / v.h);
+  Object.assign($('stage').style, { width: v.w * k + 'px', height: v.h * k + 'px' });
+  document.body.classList.toggle('tall', mode === 'tall');
+}
+addEventListener('resize', fitStage);
+fitStage();
 
 // ---------- ループ ----------
 let last = performance.now();
