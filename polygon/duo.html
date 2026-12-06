@@ -38,6 +38,8 @@ button.on{background:#e0287a;border-color:#ff5fa8}
     <div class="row">
       <span class="lab">二人</span>
       <button id="syncBtn">攻め：A（入れ替え）</button>
+      <button id="koA">A を倒す</button>
+      <button id="koB">B を倒す</button>
       <button id="hitBtn" class="on">当たり判定</button>
       <button id="slowBtn">スロー</button>
       <button id="wireBtn">ワイヤー</button>
@@ -93,10 +95,10 @@ function blockMove(nb, sched, st = ST.zen) {
 // 受けの決めは拍の 0.6。突きが伸び切るのは 逆突き 0.15・刻み突き 0.22、蹴りが伸び切るのは 前蹴り 0.48・回し蹴り 0.38
 const PAIRS = [
   { atkName: '追い突き', defName: '下がって外受け', atk: oiZuki, def: ukeStep('soto', ST.zen), lag: 2 },   // 攻めが2歩出る間に、受けは2歩下がる
-  { atkName: '逆突き', defName: '中段外受け', atk: gyakuZuki, def: blockMove(2, [{ kind: 'soto', s: 'L' }, null]), lag: 0.6 - 0.15 },
+  { atkName: '逆突き', defName: '中段外受け', atk: gyakuZuki, def: blockMove(2, [{ kind: 'soto', s: 'L' }, null]), lag: 0.6 - 0.15, room: -0.1 },   // 間合いを詰めて、拳が胴に入る
   { atkName: '刻み突き→逆突き', defName: '揚げ受け→外受け', atk: t => kizami(t, true),
     def: blockMove(4, [{ kind: 'age', s: 'R' }, { kind: 'soto', s: 'L' }, null, null]), lag: 0.6 - 0.22 },
-  { atkName: '前蹴り', defName: '下段払い', atk: t => KICK_MOVES.mae.f(t), def: blockMove(2, [{ kind: 'gedan', s: 'L' }, null]), lag: 0.6 - 0.48, room: 0.15 },
+  { atkName: '前蹴り', defName: '下段払い', atk: t => KICK_MOVES.mae.f(t), def: blockMove(2, [{ kind: 'gedan', s: 'L' }, null]), lag: 0.6 - 0.48, room: 0 },   // 間合いを詰めて、足先が胴に届く
   { atkName: '回し蹴り', defName: '上段揚げ受け', atk: t => KICK_MOVES.mawashi.f(t), def: blockMove(2, [{ kind: 'age', s: 'L' }, null]), lag: 0.6 - 0.38, room: 0.15 },   // 回し蹴りは頭の高さ、蹴り足の側（受けの左）で受ける
 ];
 
@@ -105,7 +107,7 @@ const PAIRS = [
 const mkFighter = (name, sg) => ({ name, sg, place: { x: sg, z: 0, f: sg * Math.PI / 2 }, fn: null, fromFn: null, switchAt: -9, label: '',
   umanori: makeUmanori(), sleeves: [SLEEVE_CLOTH('L'), SLEEVE_CLOTH('R')] });
 const FIGHTERS = [mkFighter('A', -1), mkFighter('B', 1)];
-const S = { bpm: 90, beat: 0, auto: true, pair: 0, atk: 0, seg: null, gap: 1, speed: 1 };
+const S = { bpm: 90, beat: 0, time: 0, auto: true, pair: 0, atk: 0, seg: null, gap: 1, switchAt: -9, settling: false, speed: 1, falling: false };
 
 // 振り付けの出力（その人から見た位置と向き）を、立ち位置に回して置く
 function placeOut(o, pl) {
@@ -124,7 +126,7 @@ function poseWm(o) {
   return Wm;
 }
 const ptOf = (Mx, v) => [Mx[0]*v[0] + Mx[1]*v[1] + Mx[2]*v[2] + Mx[3], Mx[4]*v[0] + Mx[5]*v[1] + Mx[6]*v[2] + Mx[7], Mx[8]*v[0] + Mx[9]*v[1] + Mx[10]*v[2] + Mx[11]];
-// 間合い：攻めの拳先・つま先が、受けの胸の前の room（突き 5cm・蹴りは脛で受けるので 15cm）手前まで届く距離に立つ（同じ時刻で比べ、いちばん近づく瞬間に合わせる）
+// 間合い：攻めの拳先・つま先が、受けの胸の前の room（突き 5cm・蹴りは脛で受けるので 15cm、逆突きと前蹴りは詰めて入る間合い）手前まで届く距離に立つ（同じ時刻で比べ、いちばん近づく瞬間に合わせる）
 function fitGap(pr) {
   const home = { x: 0, z: 0, f: -Math.PI / 2 };                 // 測るときは二人とも +x を向けて、前への出方だけ見る
   let worst = -9;
@@ -134,17 +136,22 @@ function fitGap(pr) {
     const front = Math.max(ptOf(D.chest, [0, 0.12, 0.11])[0], ptOf(D.spine, [0, 0.06, 0.12])[0]);
     worst = Math.max(worst, tip + front);
   }
-  return (worst + (pr.room || 0.05)) / 2;
+  return (worst + (pr.room ?? 0.05)) / 2;
 }
 for (const pr of PAIRS) pr.gap = fitGap(pr);
 
 function setPair(i, atk, t) {
   const pr = PAIRS[i];
-  S.pair = i; S.atk = atk; S.gapTo = pr.gap;
+  if (FIGHTERS[0].fn === null) S.gap = pr.gap;                 // 最初の組み合わせは間合いを合わせてから始める
+  S.pair = i; S.atk = atk; S.gapTo = pr.gap; S.switchAt = t;
   FIGHTERS.forEach((fi, j) => {
     const fn = j === atk ? pr.atk : (tt => pr.def(tt + pr.lag));
     fi.fromFn = fi.fn; fi.fn = fn; fi.switchAt = t; fi.label = j === atk ? pr.atkName : pr.defName;
   });
+}
+function nextPair(t) {                                         // おまかせ：次の組み合わせへ。回るたびに攻めと受けも入れ替える
+  S.n = (S.n ?? -1) + 1;
+  setPair(S.n % PAIRS.length, S.n % 2, t);
 }
 function fighterOut(fi, t) {
   const B = fi.fn(t), u = t - fi.switchAt;
@@ -152,12 +159,86 @@ function fighterOut(fi, t) {
   return B;
 }
 function step(t, dt) {
-  if (S.auto) {
+  S.time += dt;
+  fallDone();
+  if (S.auto && !S.falling) {
     const seg = Math.floor(t / 8);                             // おまかせ：8拍ごとに次の組み合わせ、攻めと受けも入れ替える
-    if (seg !== S.seg) { S.seg = seg; setPair(((seg % PAIRS.length) + PAIRS.length) % PAIRS.length, ((seg % 2) + 2) % 2, t); }
+    if (seg !== S.seg) { S.seg = seg; nextPair(t); }
   }
-  S.gap += (S.gapTo - S.gap) * Math.min(1, dt * 1.5);         // 間合いは少しずつ詰める・広げる
+  const mixing = t - S.switchAt < 1;
+  const to = mixing ? Math.max(S.gap, S.gapTo) : S.gapTo;     // 切り替えの1拍は詰めない。広げるのは早く、詰めるのはゆっくり
+  S.gap += (to - S.gap) * Math.min(1, dt * (to > S.gap ? 6 : 1.5));
+  S.settling = mixing || Math.abs(S.gap - S.gapTo) > 0.03;
   for (const fi of FIGHTERS) fi.place.x = fi.sg * S.gap;
+}
+
+// ---------- 倒れる（まず決まった強さで。物理の人形ではなく、時間で進む動き） ----------
+// のけぞる → 体ごと後ろへ飛ばされる → 足元を軸に後ろへ回って仰向け → 倒れたまま → 起き上がる → 元の位置へ戻る。
+// 体を後ろへ回すだけでよい：骨格はいちばん低い関節（腰・胸・頭など）を毎コマ床に着けるので、腰・背中・頭の順に床に着く
+const FALL = { recoil: 0.12, tuck: 0.4, down: 0.8, lie: 3.3, up: 4.5, back: 5.5 };   // 倒れ始めからの秒
+const eul = r => r.length === 16 ? eulerYXZ(r) : r;
+// a の姿勢を土台に、b に書いた関節だけを u の割合で寄せる
+function blendPose(a, b, u) {
+  const o = {};
+  for (const k in a) o[k] = eul(a[k]).slice();
+  for (const k in b) { const p = o[k] || [0, 0, 0], q = b[k]; o[k] = [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u]; }
+  return o;
+}
+// 宙にいる間：腕は前へ投げ出し、あごを引いて背中を丸める（受け身の形）。脚は少し前へ
+const FALL_POSE = { spine: [0.2, 0, 0], chest: [0.1, 0, 0], neck: [0.4, 0, 0], head: [0.15, 0, 0],
+  armL: [-1.5, 0, 0.45], foreL: [-0.5, 0, 0], handL: [0, 0, 0], armR: [-1.5, 0, -0.45], foreR: [-0.5, 0, 0], handR: [0, 0, 0],
+  thighL: [-0.6, 0, 0.12], shinL: [0.6, 0, 0], footL: [0.2, 0, 0], thighR: [-0.45, 0, -0.12], shinR: [0.4, 0, 0], footR: [0.2, 0, 0], pelvis: [0, 0, 0] };
+// 倒れたあと：腕は体から斜め45°に開いて床を打つ、頭は少し起こしたまま、膝は軽く曲げる
+const LIE_POSE = { spine: [0.08, 0, 0], chest: [0.04, 0, 0], neck: [0.35, 0, 0], head: [0.1, 0, 0],
+  armL: [0.1, 0, 0.8], foreL: [-0.1, 0, 0], handL: [0, 0, 0], armR: [0.1, 0, -0.8], foreR: [-0.1, 0, 0], handR: [0, 0, 0],
+  thighL: [-0.3, 0, 0.14], shinL: [0.45, 0, 0], footL: [0.3, 0, 0], thighR: [-0.15, 0, -0.14], shinR: [0.25, 0, 0], footR: [0.3, 0, 0], pelvis: [0, 0, 0] };
+const easeIn = u => u * u, easeOut = u => 1 - (1 - u) * (1 - u);
+// live：倒れていなければ取っていた姿勢（起き上がるときはここへ戻す）。返り値の back は後ろへ飛ばされた距離
+function fallOut(fi, live) {
+  const F_ = fi.fall, d = S.time - F_.t0, o0 = F_.o0;
+  let p, tilt = 0, back = F_.dist, lift = 0, g = 0, base = o0;
+  if (d < FALL.recoil) {                                       // のけぞり：顎が上がり、上体が反る
+    const u = d / FALL.recoil;
+    p = blendPose(o0.p, { spine: [-0.3, 0, 0], neck: [-0.5, 0, 0], head: [-0.2, 0, 0] }, easeOut(u));
+    g = o0.gL;
+  } else if (d < FALL.tuck) {                                  // 受け身の形へ
+    const u = (d - FALL.recoil) / (FALL.tuck - FALL.recoil);
+    p = blendPose(blendPose(o0.p, { spine: [-0.3, 0, 0], neck: [-0.5, 0, 0], head: [-0.2, 0, 0] }, 1), FALL_POSE, ease(u));
+  } else if (d < FALL.lie) {                                   // 床に着いて、腕を開いて止まる
+    p = blendPose(blendPose(o0.p, FALL_POSE, 1), LIE_POSE, ease(clamp((d - FALL.tuck) / (FALL.down + 0.25 - FALL.tuck), 0, 1)));
+  } else {                                                     // 起き上がる：倒れる動きを逆にたどって、いまの構えへ
+    const u = ease(clamp((d - FALL.lie) / (FALL.up - FALL.lie), 0, 1));
+    p = blendPose(blendPose(live.p, LIE_POSE, 1), live.p, u);
+    base = { x: o0.x + (live.x - o0.x) * u, z: o0.z + (live.z - o0.z) * u, yaw: o0.yaw + wrapA(live.yaw - o0.yaw) * u };
+    g = live.gL * u;
+  }
+  // 後ろへ回る角度：はじめはゆっくり、だんだん速く（倒れるときは加速する）。起き上がりは逆に
+  if (d < FALL.lie) tilt = (Math.PI / 2) * easeIn(clamp((d - 0.05) / (FALL.down - 0.05), 0, 1));
+  else tilt = (Math.PI / 2) * (1 - ease(clamp((d - FALL.lie) / (FALL.up - FALL.lie), 0, 1)));
+  // 後ろへ飛ばされる距離：当たってすぐが速く、止まりかけで遅い。戻りは最後にすべらせる
+  if (d < FALL.down) back = F_.dist * easeOut(d / FALL.down);
+  else if (d > FALL.up) back = F_.dist * (1 - ease(clamp((d - FALL.up) / (FALL.back - FALL.up), 0, 1)));
+  if (d < 0.4) lift = 0.06 * Math.sin(Math.PI * d / 0.4);       // 当たった瞬間に少し浮く
+  add(p, 'root', -tilt);                                         // 体ごと後ろへ（前が +z なので、x まわりの負の回転）
+  return { p, x: base.x, z: base.z, yaw: base.yaw, lift, gL: g, gR: g, back };
+}
+const ZANSHIN = KARATE_MOVES.find(m => m.id === 'kumite').f;    // 倒した側は追わず、組手立ちで構えて残心
+function knock(fi, dist = 0.9) {
+  if (fi.fall) return;
+  const o0 = fighterOut(fi, S.beat);
+  fi.fall = { t0: S.time, dist, o0: { p: Object.fromEntries(Object.entries(o0.p).map(([k, v]) => [k, eul(v).slice()])), x: o0.x, z: o0.z, yaw: o0.yaw, gL: o0.gL } };
+  fi.label = '倒れる';
+  const other = FIGHTERS.find(f => f !== fi);
+  if (!other.fall) { other.fromFn = other.fn; other.fn = ZANSHIN; other.switchAt = S.beat; other.label = '残心'; }
+}
+// 倒れ終わったら、元の組み合わせに戻す
+function fallDone() {
+  for (const fi of FIGHTERS) if (fi.fall && S.time - fi.fall.t0 > FALL.back) fi.fall = null;
+  if (S.falling && !FIGHTERS.some(f => f.fall)) {
+    if (S.auto) { S.seg = Math.floor(S.beat / 8); nextPair(S.beat); }   // おまかせ：起き上がったら次の組み合わせへ（倒れていた間に過ぎた区切りは飛ばす）
+    else setPair(S.pair, S.atk, S.beat);                                 // 選んだ組み合わせは、そのまま続ける
+  }
+  S.falling = FIGHTERS.some(f => f.fall);
 }
 
 // ---------- 当たり判定（まだ押し戻さない：測って見せるだけ） ----------
@@ -223,9 +304,12 @@ function velOf(fi, key, s, dt) {
   return prev && dt > 0 ? V3.mul(V3.sub(now, prev), 1 / dt) : [0, 0, 0];
 }
 // ダメージ（仮）：伸び e の4乗 × 近づく速さ（3 m/s で 1）。伸び切りで最大、途中ならぐっと小さい
+// これ以上のダメージで倒れる。飛ばされる距離もダメージで決める（15 で 0.7m、30 で 1.2m まで）
+const KO_DMG = 15, koDist = dmg => clamp(0.2 + dmg / 30, 0.5, 1.2);
 const damageOf = (e, vn) => 20 * Math.pow(clamp(e, 0, 1), 4) * clamp(vn / 3, 0, 1.5);
 function hits(dt) {
   if (!REACH) measureReach();
+  const quiet = S.falling || S.settling;                       // 倒れている間と、組み合わせを切り替えて間合いを合わせている間は当たりを記録しない
   const [A, B] = FIGHTERS, sh = new Map(FIGHTERS.map(fi => [fi, shapesOf(fi.Wm)]));
   const seen = new Set(), now = S.beat;
   const record = (key, mk) => {
@@ -234,7 +318,7 @@ function hits(dt) {
     if (!ev) { ev = mk(); ev.t = now; ev.key = key; HIT.active.set(key, ev); HIT.log.unshift(ev); HIT.log.length = Math.min(HIT.log.length, 6); }
     return ev;
   };
-  for (const [X, Y] of [[A, B], [B, A]]) {
+  if (!quiet) for (const [X, Y] of [[A, B], [B, A]]) {
     const SX = sh.get(X), SY = sh.get(Y);
     for (const k of STRIKES) for (const g of TARGETS) {          // 打撃：拳・つま先 → 胴・頭
       const c = touch(SX[k], SY[g]);
@@ -246,10 +330,11 @@ function hits(dt) {
       if (vn > ev.vn) ev.vn = vn;
       if (e > ev.e) ev.e = e;
       ev.dmg = Math.max(ev.dmg, damageOf(ev.e, ev.vn));
+      if (!ev.ko && ev.dmg >= KO_DMG && !Y.fall && !X.fall) { ev.ko = true; knock(Y, koDist(ev.dmg)); }   // 強く当たったら倒れる
       HIT.flash.push({ at: c.at, col: '#ff4040', r: 0.05 });
     }
   }
-  {                                                            // 腕・脚どうし：前腕・脛 × 前腕・脛（受け止めか、受け流しか）
+  if (!quiet) {                                                // 腕・脚どうし：前腕・脛 × 前腕・脛（受け止めか、受け流しか）
     const SA = sh.get(A), SB = sh.get(B);
     for (const ka of LIMBS) for (const kb of LIMBS) {
       const c = touch(SA[ka], SB[kb]);
@@ -294,7 +379,7 @@ function drawHitShapes(V) {
 // 当たりの記録を文字で出す
 function hitText(ev) {
   const pct = v => Math.round(v * 100) + '%', cm = v => (v * 100).toFixed(1) + 'cm', ms_ = v => v.toFixed(1) + 'm/s';
-  if (ev.type === 'hit') return `<b>${ev.from}</b> ${ev.part} → <b>${ev.to}</b> ${ev.target}　伸び ${pct(ev.e)}　速さ ${ms_(ev.vn)}　めり込み ${cm(ev.pen)}　<span class="dmg">ダメージ ${ev.dmg.toFixed(1)}</span>`;
+  if (ev.type === 'hit') return `<b>${ev.from}</b> ${ev.part} → <b>${ev.to}</b> ${ev.target}　伸び ${pct(ev.e)}　速さ ${ms_(ev.vn)}　めり込み ${cm(ev.pen)}　<span class="dmg">ダメージ ${ev.dmg.toFixed(1)}${ev.ko ? '　→ 倒れる' : ''}</span>`;
   const kind = ev.vt > ev.vn ? '受け流し（横に払う）' : '受け止め（正面）';
   return `<b>A</b> ${ev.a} × <b>B</b> ${ev.b}　伸び ${pct(ev.eA)} / ${pct(ev.eB)}　正面 ${ms_(ev.vn)}・横 ${ms_(ev.vt)}　めり込み ${cm(ev.pen)}　<span class="blk">${kind}</span>`;
 }
@@ -302,7 +387,11 @@ function hitText(ev) {
 // ---------- 描画 ----------
 const cam = { yaw: 0.25, pitch: 0.1, zoom: 1, idle: 0, t: [0, 0.9, 0, 4.4] };
 function drawFighter(fi, t, V, dt) {
-  const o = placeOut(fighterOut(fi, t), fi.place), Wm = poseWm(o);
+  let o = fighterOut(fi, t), back = 0;
+  if (fi.fall) { o = fallOut(fi, o); back = o.back; }
+  o = placeOut(o, fi.place);
+  o.x += fi.sg * back;                                         // 飛ばされるのは相手から離れる向き
+  const Wm = poseWm(o);
   fi.Wm = Wm;
   const sh = 1 / (1 + o.lift * 3);
   drawMesh(SHADOW, I4, M.mul(V, M.mul(M.tr(Wm.root[3], 0.012, Wm.root[11]), [sh,0,0,0, 0,1,0,0, 0,0,sh,0, 0,0,0,1])), true);
@@ -361,13 +450,15 @@ movesEl.addEventListener('click', e => {
 });
 const swapBtn = $('syncBtn');
 swapBtn.addEventListener('click', () => { S.auto = false; setPair(S.pair, 1 - S.atk, S.beat); refreshButtons(); });
+$('koA').addEventListener('click', () => knock(FIGHTERS[0]));
+$('koB').addEventListener('click', () => knock(FIGHTERS[1]));
 const hitBtn = $('hitBtn');
 hitBtn.addEventListener('click', () => { HIT.show = !HIT.show; hitBtn.classList.toggle('on', HIT.show); });
 const slowBtn = $('slowBtn');
 slowBtn.addEventListener('click', () => { S.speed = S.speed < 1 ? 1 : 0.2; slowBtn.classList.toggle('on', S.speed < 1); });
 const wireBtn = $('wireBtn');
 wireBtn.addEventListener('click', () => { wireOn = !wireOn; wireBtn.classList.toggle('on', wireOn); });
-addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (k === 'w') wireBtn.click(); if (k === 'h') hitBtn.click(); if (k === 'x') slowBtn.click(); });
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (k === 'w') wireBtn.click(); if (k === 'h') hitBtn.click(); if (k === 'x') slowBtn.click(); if (k === '1') knock(FIGHTERS[0]); if (k === '2') knock(FIGHTERS[1]); });
 // ドラッグで回す、ホイールで寄る
 let drag = null;
 cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; });
@@ -390,7 +481,7 @@ function frame(now) {
   ms = ms * 0.9 + (performance.now() - t0) * 0.1;
   refreshButtons();
   fpsN++; fpsT += dt; if (fpsT >= 0.5) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; }
-  $('info').innerHTML = `${W}×${H} グーロー / 角数 ${6 * SEG}〜${8 * SEG} / ${fps} fps / 描画 ${ms.toFixed(1)} ms<br>ドラッグで回す  ホイールで寄る  H 当たり判定  X スロー  W ワイヤー`;
+  $('info').innerHTML = `${W}×${H} グーロー / 角数 ${6 * SEG}〜${8 * SEG} / ${fps} fps / 描画 ${ms.toFixed(1)} ms<br>ドラッグで回す  ホイールで寄る  1 / 2 A・B を倒す  H 当たり判定  X スロー  W ワイヤー`;
   requestAnimationFrame(frame);
 }
 refreshButtons();
