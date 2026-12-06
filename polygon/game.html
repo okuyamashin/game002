@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ポリゴン人形 — 一つボタンの組手</title>
+<style>
+html,body{margin:0;height:100%;background:#07060f;color:#eee;font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#view{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#stage{position:relative;height:100%;max-width:100%;aspect-ratio:4/3}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+.side{position:absolute;top:2.5%;width:40%;pointer-events:none;text-shadow:0 2px 0 #000,0 0 10px #000}
+#sideA{left:3%} #sideB{right:3%;text-align:right}
+.name{font-weight:900;font-style:italic;font-size:clamp(14px,2.6vw,28px);color:#fff}
+#sideA .name{text-shadow:0 3px 0 #1c8fd0,0 0 14px #000} #sideB .name{text-shadow:0 3px 0 #e07a1c,0 0 14px #000}
+.meter{margin-top:4px;font-size:clamp(10px,1.4vw,14px);color:#ddd}
+.pips{display:inline-flex;gap:3px;vertical-align:middle}
+#sideB .pips{flex-direction:row-reverse}
+.pip{width:clamp(8px,1.3vw,14px);height:clamp(8px,1.3vw,14px);border-radius:50%;border:1px solid #fff8;background:#0006}
+.pip.on{background:#ff4060;border-color:#ff8090}
+.bar{display:inline-block;vertical-align:middle;width:45%;height:clamp(6px,.9vw,9px);background:#0008;border:1px solid #fff6;border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:#ffd84a}
+#sideB .bar i{margin-left:auto}
+.next{margin-top:8px;display:flex;gap:6px;align-items:center}
+#sideB .next{justify-content:flex-end}
+.next .lab{font-size:clamp(9px,1.2vw,12px);color:#aaa;font-weight:700}
+.card{font-weight:800;font-size:clamp(11px,1.6vw,17px);padding:3px 8px;border-radius:6px;background:#221d44e0;border:1px solid #5c54a0;color:#fff}
+.card.first{background:#e0287a;border-color:#ff7fb8}
+.card.later{opacity:.6;font-size:clamp(9px,1.25vw,13px)}
+#pop{position:absolute;left:0;right:0;top:30%;text-align:center;font-weight:900;font-style:italic;font-size:clamp(24px,6vw,64px);color:#fff;pointer-events:none;opacity:0;transition:opacity .15s}
+#pop.on{opacity:1}
+#pop small{display:block;font-size:.35em;font-style:normal;color:#ffe;margin-top:.2em}
+#big{position:absolute;left:0;right:0;top:36%;text-align:center;pointer-events:none;text-shadow:0 4px 0 #e0287a,0 0 24px #000}
+#big b{display:block;font-size:clamp(30px,8vw,84px);font-style:italic;font-weight:900}
+#big span{font-size:clamp(12px,2vw,20px);color:#eee;text-shadow:0 2px 0 #000}
+#rules{position:absolute;left:8%;right:8%;bottom:6%;font-size:clamp(10px,1.4vw,14px);line-height:1.6;color:#ddd;text-shadow:0 1px 0 #000;text-align:center;pointer-events:none}
+#panel{flex:none;background:#110f22;border-top:1px solid #2a2550;padding:10px 12px;display:flex;justify-content:center}
+#go{font:900 clamp(16px,2.4vw,24px) system-ui,sans-serif;color:#fff;background:#e0287a;border:2px solid #ff7fb8;border-radius:12px;padding:12px 0;width:min(520px,90%);cursor:pointer}
+#go:active{transform:translateY(2px)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="view"><div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="side" id="sideA"></div>
+    <div class="side" id="sideB"></div>
+    <div id="pop"></div>
+    <div id="big"></div>
+    <div id="rules"></div>
+  </div></div>
+  <div id="panel"><button id="go">技を出す（スペース）</button></div>
+</div>
+<!-- 人形のエンジン（形・骨格・振り付け・布・描画）は dance.html・duo.html と共有 -->
+<script src="doll.js"></script>
+<script>
+'use strict';
+// ---------- 設定：duo.html と同じ二人（1280×960・グーロー・角数 24〜32・皮あり・道着・馬乗袴・新しい頭・標準男性） ----------
+setRes(1280, 960);
+SMOOTH = true; SEG = 4; HEAD_NEW = true;
+Object.assign(BODY, { sex: 0, fat: 0, muscle: 0.2, height: 1, heads: 6.5, shoulder: 0, hip: 0 });
+applyBody(BODY);
+const PAL = { top: [196, 40, 40], pants: [40, 52, 112], belt: [24, 22, 22], under: [36, 36, 48], skin: [232, 184, 148], hair: [32, 26, 22], arm: [232, 184, 148], glove: [150, 24, 24], shoe: [34, 34, 38], hakama: [46, 50, 92], hakamaIn: [30, 32, 58], himo: [28, 30, 56], gi: [236, 232, 220], giIn: [170, 166, 158], giEdge: [192, 184, 166] };
+let MODEL = buildModel(PAL), SKINS = buildSkins(PAL), CLOTHES = buildClothes(PAL);
+const SKIN_ON = true, CLOTH_MODE = 2, HAKAMA_MODE = 2;
+buildCloths();
+
+// ---------- ルール ----------
+// ボタンは1つ。押すと NEXT の技を出す。押さなければ構えていて、相手の技は自動で受ける。
+// 当たる瞬間に、相手が何をしているかで決まる：
+//   構えている・受けている → 受けられる（受けた側の受け数 +1、20 で負け）
+//   技の出かかり（相手の当たる瞬間がまだ先） → ヒット（ヒット数 +1、5 で負け）。相手の技は止まる
+//   技を出し終えて戻る途中 → ヒット
+// 相手の技が当たる直前（COUNTER 拍以内）に押すと「受けてから反撃」：受けの決めと同時に技を出し、相手の戻りに入る → クリーンヒット。一撃で終わり。
+// それより早く押すと、受けをやめて技を出す（出かかりに当てられやすい）
+//   当たる瞬間がほぼ同時（SIMUL 拍以内） → 技の相性で決める
+const RULE = { hits: 5, blocks: 20 };
+const SIMUL = 0.12;
+const COUNTER = 0.2;                                          // 受けてから反撃の幅（拍）。0.12秒                                           // 同時とみなす幅（拍）
+const BPM = 100;                                              // 1拍 0.6秒
+
+// ---------- 姿勢の道具 ----------
+const eul = r => r.length === 16 ? eulerYXZ(r) : r;
+const clonePose = o => Object.assign({}, o, { p: Object.fromEntries(Object.entries(o.p).map(([k, v]) => [k, eul(v).slice()])) });
+// 構え：組手立ち。前の拳は顔の前、後ろの拳はみぞおちの前（腕を伸ばさないので、二人の腕が重ならない）
+const KAMAE_YAW = -0.55;
+const REST = () => ({ L: { arm: [-1.15, -0.35, 0.05], fore: [-1.3, 0, 0], hand: [0, 0, 0] }, R: { arm: [-0.6, 0.45, 0.05], fore: [-2.15, 0, 0], hand: [0, 0, 0] } });
+const IDLE = KARATE_MOVES.find(m => m.id === 'kumite').f;
+const idleOut = t => IDLE(t);
+// 受け1回：τ=0 で構えから準備、0.6 で決め、1 から構えへ戻して 1.75 で終わり（duo.html の blockMove と同じ時間割）
+function blockOut(kind, tau, t) {
+  const p = kBase(t), K = ukeKF()[kind], R = REST();
+  let yaw;
+  if (tau < 1) {
+    const a1 = stepE(tau, 0, 0.32), a2 = stepE(tau, 0.36, 0.6);
+    for (const x of ['L', 'R']) setArm(p, x, a2 > 0 ? lerpA(K.prep.L[x], K.end.L[x], a2) : lerpA(R[x], K.prep.L[x], a1));
+    const yE = K.yaw, yP = -0.3 * yE;
+    yaw = a2 > 0 ? yP + (yE - yP) * a2 : KAMAE_YAW + (yP - KAMAE_YAW) * a1;
+  } else {
+    const b = stepE(tau - 1, 0.15, 0.75);
+    for (const x of ['L', 'R']) setArm(p, x, lerpA(K.end.L[x], R[x], b));
+    yaw = K.yaw + (KAMAE_YAW - K.yaw) * b;
+  }
+  boxTwist(p, yaw, 1.1 * yaw);
+  kStance(p, ST.kumite);
+  return kOut(p, K.open ? { gL: 0, gR: 0 } : {});
+}
+// 姿勢 → 骨の行列
+function poseWm(o) {
+  if (BF.armOut) { add(o.p, 'armL', 0, 0, BF.armOut); add(o.p, 'armR', 0, 0, -BF.armOut); }
+  if (BF.legOut) { add(o.p, 'thighL', 0, 0, BF.legOut); add(o.p, 'thighR', 0, 0, -BF.legOut); add(o.p, 'footL', 0, 0, -BF.legOut); add(o.p, 'footR', 0, 0, BF.legOut); }
+  applyGrip(o.p, o.gL, o.gR);
+  applyHips(o.p);
+  applyGirdle(o.p);
+  const Wm = skeleton(o);
+  addHelpers(Wm, o.p);
+  return Wm;
+}
+const ptOf = (Mx, v) => [Mx[0]*v[0] + Mx[1]*v[1] + Mx[2]*v[2] + Mx[3], Mx[4]*v[0] + Mx[5]*v[1] + Mx[6]*v[2] + Mx[7], Mx[8]*v[0] + Mx[9]*v[1] + Mx[10]*v[2] + Mx[11]];
+function placeOut(o, pl) {
+  const c = Math.cos(pl.f), s = Math.sin(pl.f);
+  return Object.assign({}, o, { x: pl.x + o.x * c + o.z * s, z: pl.z - o.x * s + o.z * c, yaw: o.yaw + pl.f });
+}
+const HOME = { x: 0, z: 0, f: -Math.PI / 2 };                  // 測るときは +x を向けて、前への出方だけ見る
+// 打つところ（'拳L' など）がどこまで前に出ているか
+const tipOf = (o, part) => { const A = poseWm(placeOut(clonePose(o), HOME)), s = part.slice(-1);
+  return part[0] === '拳' ? A['fing' + s][3] : ptOf(A['foot' + s], [0, -0.03, 0.17])[0]; };
+
+// ---------- 技 ----------
+// fn(τ)：τ は技の中の拍。peak：拳・足先がいちばん前に出る τ（測る）。len：構えに戻り始める τ。
+// lead：押してから技の τ=0 まで（その間に構えから寄せる）。押してから当たるまで = lead + peak
+// block：受ける側が自動で出す受け。beats：相性で勝つ相手
+const MOVES_G = {
+  kizami:  { name: '刻み突き', fn: t => kizami(t, false), part: '拳L', len: 0.8, hitAt: 0.32, block: 'age', beats: 'mawashi' },
+  gyaku:   { name: '逆突き', fn: gyakuZuki, part: '拳R', len: 1.75, hitAt: 0.42, block: 'soto', beats: 'kizami' },
+  mae:     { name: '前蹴り', fn: t => KICK_MOVES.mae.f(t), part: '足R', len: 0.97, hitAt: 0.55, block: 'gedan', beats: 'gyaku' },
+  mawashi: { name: '回し蹴り', fn: t => KICK_MOVES.mawashi.f(t), part: '足R', len: 0.86, hitAt: 0.5, block: 'age', beats: 'mae' },
+};
+const MOVE_IDS = Object.keys(MOVES_G);
+// 相性：1 なら a の勝ち、-1 なら b の勝ち、0 は相打ち
+const affinity = (a, b) => MOVES_G[a].beats === b ? 1 : MOVES_G[b].beats === a ? -1 : 0;
+// 立つ距離：前蹴りが、踏み込まずに胴へ届く距離。突きは届く分だけ踏み込み、回し蹴りは少し下がって蹴る
+let GAP = 1;
+function measureMoves() {
+  const D = poseWm(placeOut(idleOut(0), HOME));
+  const front = Math.max(ptOf(D.chest, [0, 0.12, 0.11])[0], ptOf(D.spine, [0, 0.06, 0.12])[0]);
+  for (const id of MOVE_IDS) {
+    const m = MOVES_G[id];
+    const xs = [];
+    for (let t = 0; t < m.len; t += 0.01) xs.push(tipOf(m.fn(t), m.part));
+    const best = Math.max(...xs), at = xs.findIndex(x => x > best - 0.01) * 0.01;   // 伸び切った最初の瞬間（極めで止めている間ではなく）
+    m.peak = at; m.reach = best;
+    m.lead = Math.max(0.08, m.hitAt - at);                     // 押してから当たるまでを hitAt にそろえる（寄せる間は最低 0.08 拍）
+    m.hitAt = m.lead + at;
+    m.end = m.lead + m.len;
+  }
+  GAP = (MOVES_G.mae.reach + front - 0.03) / 2;                // 中心から一人までの距離
+  for (const id of MOVE_IDS) { const m = MOVES_G[id]; m.step = 2 * GAP - front + 0.03 - m.reach; }
+}
+measureMoves();
+
+// ---------- 二人 ----------
+const mkFighter = (name, sg) => ({ name, sg, place: { x: sg * GAP, z: 0, f: sg * Math.PI / 2 },
+  umanori: makeUmanori(), sleeves: [SLEEVE_CLOTH('L'), SLEEVE_CLOTH('R')],
+  act: null, mix: null, last: null, fall: null, hits: 0, blocks: 0, queue: [], idleSince: 0 });
+const FIGHTERS = [mkFighter('あなた', -1), mkFighter('相手', 1)];
+const [YOU, CPU] = FIGHTERS;
+const S = { beat: 0, time: 0, phase: 'title', overAt: 0, winner: null };
+const other = fi => fi === YOU ? CPU : YOU;
+// NEXT：4つの技を混ぜた袋から順に出す（テトリスの7種の袋と同じ考え）
+function refill(fi) { while (fi.queue.length < 4) { const bag = MOVE_IDS.slice(); for (let i = bag.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [bag[i], bag[j]] = [bag[j], bag[i]]; } fi.queue.push(...bag); } }
+
+// 動きを切り替えるときは、いまの姿勢から短くつなぐ
+function setAct(fi, act, blend = 0.18) {
+  if (fi.last) fi.mix = { from: fi.last, t0: S.beat, d: blend };
+  fi.act = act;
+}
+const canAct = fi => S.phase === 'fight' && !fi.fall && !fi.pending && (!fi.act || fi.act.kind === 'block');
+function press(fi) {
+  if (!canAct(fi)) return false;
+  refill(fi);
+  const id = fi.queue.shift(), b = fi.act;
+  if (b && b.kind === 'block' && !b.against.done && S.beat < b.against.hitAt && b.against.hitAt - S.beat <= COUNTER) {   // 当たる直前：受けきってから反撃
+    fi.pending = { id, at: b.against.hitAt, vs: b.against };
+    return true;
+  }
+  attack(fi, id, null);
+  return true;
+}
+function attack(fi, id, vs) {
+  const m = MOVES_G[id], t0 = S.beat;
+  setAct(fi, { kind: 'atk', id, m, t0, hitAt: t0 + m.hitAt, end: t0 + m.end + 0.25, done: false, vs });
+  const o = other(fi);
+  if (!o.act && !o.fall) startBlock(o, fi.act);
+  if (fi === YOU) cpuSees(fi.act);
+}
+// 受け：決め（τ=0.6）が相手の当たる瞬間に重なるように始める
+function startBlock(fi, atk) {
+  setAct(fi, { kind: 'block', type: atk.m.block, t0: atk.hitAt - 0.6, end: atk.hitAt + 1.15, against: atk }, 0.12);
+}
+function flinch(fi) { setAct(fi, { kind: 'flinch', t0: S.beat, end: S.beat + 0.7 }, 0.06); }
+
+// ---------- 当たる瞬間 ----------
+function resolve(X) {
+  const a = X.act, Y = other(X), b = Y.act;
+  a.done = true;
+  if (Y.fall) return;
+  if (b && b.kind === 'atk' && !b.done) {
+    if (Math.abs(b.hitAt - a.hitAt) <= SIMUL) {              // ほぼ同時：相性
+      b.done = true;
+      const r = affinity(a.id, b.id);
+      if (r > 0) { pop(X, '相性勝ち', `${a.m.name} が ${b.m.name} に勝つ`); hit(Y, false); }
+      else if (r < 0) { pop(Y, '相性勝ち', `${b.m.name} が ${a.m.name} に勝つ`); hit(X, false); }
+      else { pop(null, '相打ち', `${a.m.name} × ${b.m.name}`); hit(Y, false); hit(X, false); }
+      return;
+    }
+    pop(X, 'ヒット', '出かかりをつぶした'); hit(Y, false);   // 相手の技はまだ届いていない
+    return;
+  }
+  if (b && b.kind === 'atk' && b.done) {
+    if (a.vs === b) { pop(X, 'クリーンヒット', `${b.m.name}を受けて、${a.m.name}で返した`); hit(Y, true); }
+    else { pop(X, 'ヒット', '技の戻りに入った'); hit(Y, false); }
+    return;
+  }
+  if (b && b.kind === 'flinch') { pop(X, 'ヒット', '崩れたところへ'); hit(Y, false); return; }
+  // 構えている・受けている：受けられる
+  if (!b || b.kind !== 'block' || b.against !== a) startBlock(Y, a);
+  Y.blocks++;
+  flash(Y, '受け');
+  if (Y.blocks >= RULE.blocks) { pop(X, '受けきれない', `受け ${RULE.blocks} 回`); finish(X, Y, 0.7); }
+  else if (X === YOU) cpuCounter(a);
+}
+function hit(Y, clean) {
+  if (clean) { Y.hits = RULE.hits; finish(other(Y), Y, 1.2); return; }
+  Y.hits++;
+  if (Y.hits >= RULE.hits) finish(other(Y), Y, 0.9);
+  else flinch(Y);
+}
+function finish(W_, L, dist) {
+  knock(L, dist);
+  S.phase = 'over'; S.overAt = S.time; S.winner = W_;
+  for (const fi of FIGHTERS) if (fi !== L && fi.act && fi.act.kind !== 'atk') setAct(fi, null);
+}
+
+// ---------- コンピューター ----------
+// 押されたのを見て：相性で勝てる、または先に当たるなら、反応して出すことがある。
+// 受けたあと：相手が戻りきる前に当たるなら、反撃することがある。何もなければ、しばらく構えてから出す
+const AI = { react: 0.15, simul: 0.35, cut: 0.2, counter: 0.15, punish: 0.4, wait: [1.2, 4] };
+const cpu = { plan: null, nextIdle: 3 };
+function cpuSees(atk) {
+  if (!canAct(CPU)) return;
+  refill(CPU);
+  const m = MOVES_G[CPU.queue[0]], at = S.beat + AI.react + Math.random() * 0.15, imp = at + m.hitAt;
+  if (Math.random() < AI.counter) cpu.plan = atk.hitAt - rnd(0.02, COUNTER);   // 引きつけて、受けてから反撃
+  else if (Math.abs(imp - atk.hitAt) <= SIMUL && affinity(CPU.queue[0], atk.id) > 0 && Math.random() < AI.simul) cpu.plan = at;
+  else if (imp < atk.hitAt - SIMUL && Math.random() < AI.cut) cpu.plan = at;
+}
+function cpuCounter(atk) {
+  refill(CPU);
+  const m = MOVES_G[CPU.queue[0]], at = S.beat + AI.react + Math.random() * 0.25;
+  if (at + m.hitAt < atk.t0 + atk.m.end && Math.random() < AI.punish) cpu.plan = at;
+}
+function cpuThink() {
+  if (S.phase !== 'fight') return;
+  if (cpu.plan !== null && S.beat >= cpu.plan) { cpu.plan = null; if (press(CPU)) cpu.nextIdle = S.beat + rnd(...AI.wait); return; }
+  if (cpu.plan === null && !CPU.act && S.beat > cpu.nextIdle) { press(CPU); cpu.nextIdle = S.beat + rnd(...AI.wait); }
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+// ---------- 倒れる（duo.html と同じ時間割。試合が終わったら倒れたまま） ----------
+const FALL = { recoil: 0.12, tuck: 0.4, down: 0.8, lie: 3.3 };
+function blendPose(a, b, u) {
+  const o = {};
+  for (const k in a) o[k] = eul(a[k]).slice();
+  for (const k in b) { const p = o[k] || [0, 0, 0], q = b[k]; o[k] = [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u]; }
+  return o;
+}
+const FALL_POSE = { spine: [0.2, 0, 0], chest: [0.1, 0, 0], neck: [0.4, 0, 0], head: [0.15, 0, 0],
+  armL: [-1.5, 0, 0.45], foreL: [-0.5, 0, 0], handL: [0, 0, 0], armR: [-1.5, 0, -0.45], foreR: [-0.5, 0, 0], handR: [0, 0, 0],
+  thighL: [-0.6, 0, 0.12], shinL: [0.6, 0, 0], footL: [0.2, 0, 0], thighR: [-0.45, 0, -0.12], shinR: [0.4, 0, 0], footR: [0.2, 0, 0], pelvis: [0, 0, 0] };
+const LIE_POSE = { spine: [0.08, 0, 0], chest: [0.04, 0, 0], neck: [0.35, 0, 0], head: [0.1, 0, 0],
+  armL: [0.1, 0, 0.8], foreL: [-0.1, 0, 0], handL: [0, 0, 0], armR: [0.1, 0, -0.8], foreR: [-0.1, 0, 0], handR: [0, 0, 0],
+  thighL: [-0.3, 0, 0.14], shinL: [0.45, 0, 0], footL: [0.3, 0, 0], thighR: [-0.15, 0, -0.14], shinR: [0.25, 0, 0], footR: [0.3, 0, 0], pelvis: [0, 0, 0] };
+const easeIn = u => u * u, easeOut = u => 1 - (1 - u) * (1 - u);
+const RECOIL = { spine: [-0.3, 0, 0], neck: [-0.5, 0, 0], head: [-0.2, 0, 0] };
+function fallOut(fi) {
+  const F_ = fi.fall, d = Math.min(S.time - F_.t0, FALL.lie), o0 = F_.o0;
+  let p, g = 0;
+  if (d < FALL.recoil) { p = blendPose(o0.p, RECOIL, easeOut(d / FALL.recoil)); g = o0.gL; }
+  else if (d < FALL.tuck) p = blendPose(blendPose(o0.p, RECOIL, 1), FALL_POSE, ease((d - FALL.recoil) / (FALL.tuck - FALL.recoil)));
+  else p = blendPose(blendPose(o0.p, FALL_POSE, 1), LIE_POSE, ease(clamp((d - FALL.tuck) / (FALL.down + 0.25 - FALL.tuck), 0, 1)));
+  const tilt = (Math.PI / 2) * easeIn(clamp((d - 0.05) / (FALL.down - 0.05), 0, 1));
+  const back = F_.dist * easeOut(Math.min(1, d / FALL.down));
+  const lift = d < 0.4 ? 0.06 * Math.sin(Math.PI * d / 0.4) : 0;
+  add(p, 'root', -tilt);
+  return { p, x: o0.x, z: o0.z, yaw: o0.yaw, lift, gL: g, gR: g, back };
+}
+function knock(fi, dist) {
+  if (fi.fall) return;
+  fi.fall = { t0: S.time, dist, o0: fi.last || clonePose(idleOut(S.beat)) };
+  fi.act = null; fi.mix = null; fi.pending = null;
+}
+
+// ---------- 一人の、いまの姿勢 ----------
+// 返り値：o（その人から見た姿勢）と、相手へ踏み込んだ距離 fwd、後ろへ下がった距離 back
+function fighterPose(fi, t) {
+  let o, fwd = 0, back = 0;
+  const a = fi.act;
+  if (a && t >= a.end) { fi.act = null; fi.idleSince = t; if (fi.last) fi.mix = { from: fi.last, t0: t, d: 0.25 }; }
+  const b = fi.act;
+  if (!b) {
+    o = idleOut(t);
+    const op = other(fi).act;                                  // 構えに戻ったときに相手の技が来ていたら、受けに入る
+    if (op && op.kind === 'atk' && !op.done && !fi.fall && S.phase === 'fight') { startBlock(fi, op); return fighterPose(fi, t); }
+  } else if (b.kind === 'atk') {
+    const u = t - b.t0, tau = Math.max(0, u - b.m.lead);
+    if (tau < b.m.len) o = b.m.fn(tau);
+    else { o = idleOut(t); if (!b.back) { b.back = true; fi.mix = { from: fi.last, t0: t, d: 0.25 }; } }   // 技の終わりから構えへつなぐ
+    if (u < b.m.lead) o = mixOut(clonePose(idleOut(t)), clonePose(o), ease(u / b.m.lead));
+    const h = b.m.hitAt, e = u < h ? ease(u / h) : u < h + 0.15 ? 1 : 1 - ease(clamp((u - h - 0.15) / (b.m.end - h - 0.1), 0, 1));
+    fwd = b.m.step * e;                                         // 届かない分だけ踏み込み、戻りで下がる
+  } else if (b.kind === 'block') {
+    const tau = t - b.t0;
+    o = tau >= 0 && tau < 1.75 ? blockOut(b.type, tau, t) : idleOut(t);
+  } else {                                                      // 崩れ：のけぞって少し下がる
+    const u = (t - b.t0) / (b.end - b.t0), env = Math.sin(Math.PI * clamp(u, 0, 1));
+    o = idleOut(t);
+    add(o.p, 'spine', -0.35 * env); add(o.p, 'neck', -0.45 * env); add(o.p, 'head', -0.2 * env);
+    back = 0.18 * Math.sin(Math.PI * Math.min(1, u * 1.4) / 2) * (1 - ease(clamp((u - 0.6) / 0.4, 0, 1)));
+  }
+  if (fi.mix) {
+    const w = (t - fi.mix.t0) / fi.mix.d;
+    if (w >= 1) fi.mix = null; else o = mixOut(fi.mix.from, clonePose(o), ease(clamp(w, 0, 1)));
+  }
+  fi.last = clonePose(o);
+  return { o, fwd, back };
+}
+
+// ---------- 進める ----------
+function step(dt) {
+  S.time += dt;
+  cpuThink();
+  // 当たる瞬間：早いほうから
+  const due = FIGHTERS.filter(fi => fi.act && fi.act.kind === 'atk' && !fi.act.done && S.beat >= fi.act.hitAt).sort((p, q) => p.act.hitAt - q.act.hitAt);
+  for (const fi of due) if (fi.act && fi.act.kind === 'atk' && !fi.act.done && S.phase === 'fight') resolve(fi);
+  for (const fi of FIGHTERS) if (fi.pending && S.beat >= fi.pending.at && S.phase === 'fight') {   // 受けの決めと同時に反撃を出す（当たる瞬間を決めてから）
+    const pd = fi.pending; fi.pending = null;
+    if (!fi.fall && (!fi.act || fi.act.kind === 'block')) attack(fi, pd.id, pd.vs);
+  }
+}
+
+// ---------- 画面の文字 ----------
+const $ = id => document.getElementById(id);
+let popT = 0;
+function pop(who, big, small) {
+  const col = who === YOU ? '#1c8fd0' : who === CPU ? '#e07a1c' : '#e0287a';
+  $('pop').innerHTML = `<span style="text-shadow:0 4px 0 ${col},0 0 20px #000">${big}</span><small>${small}</small>`;
+  $('pop').classList.add('on'); popT = S.time + 1.1;
+}
+function flash(fi, txt) { if (S.time > popT - 0.6) pop(other(fi), txt, `${fi.name}：受け ${fi.blocks} / ${RULE.blocks}`); }
+function sideHTML(fi) {
+  refill(fi);
+  const pips = Array.from({ length: RULE.hits }, (_, i) => `<i class="pip ${i < fi.hits ? 'on' : ''}"></i>`).join('');
+  const bar = `<span class="bar"><i style="width:${100 * fi.blocks / RULE.blocks}%"></i></span>`;
+  const next = fi.queue.slice(0, 3).map((id, i) => `<span class="card ${i ? 'later' : 'first'}">${MOVES_G[id].name}</span>`);
+  const nx = fi === YOU ? `<span class="lab">NEXT</span>${next.join('')}` : `${next.reverse().join('')}<span class="lab">NEXT</span>`;
+  return `<div class="name">${fi.name}</div>
+    <div class="meter">ヒット <span class="pips">${pips}</span></div>
+    <div class="meter">受け ${bar} ${fi.blocks}</div>
+    <div class="next">${nx}</div>`;
+}
+const RULES_TXT = `ボタン1つ：押すと NEXT の技を出す。押さなければ自動で受ける<br>
+  相手の技が<b>当たる直前</b>に押すと、受けてから反撃してクリーンヒット。一撃で終わり<br>
+  相手の技の出かかりや戻りに当てるとヒット（${RULE.hits} 回で負け）<br>
+  受けは ${RULE.blocks} 回で負け（打たないと負ける）。ほぼ同時なら相性：刻み突き ＞ 回し蹴り ＞ 前蹴り ＞ 逆突き ＞ 刻み突き`;
+let hudKey = '';
+function hud() {
+  const key = [S.phase, ...FIGHTERS.flatMap(f => [f.hits, f.blocks, f.queue.slice(0, 3).join()])].join('|');
+  if (key !== hudKey) {
+    hudKey = key;
+    $('sideA').innerHTML = sideHTML(YOU); $('sideB').innerHTML = sideHTML(CPU);
+    $('rules').innerHTML = S.phase === 'title' ? RULES_TXT : '';
+  }
+  let big = '';
+  if (S.phase === 'title') big = `<b>組手</b><span>スペースかボタンで始める</span>`;
+  if (S.phase === 'over' && S.time - S.overAt > 1.2) big = `<b>${S.winner === YOU ? '勝ち' : '負け'}</b><span>スペースかボタンでもう一度</span>`;
+  if ($('big').innerHTML !== big) $('big').innerHTML = big;
+  if (popT && S.time > popT) { $('pop').classList.remove('on'); popT = 0; }
+  $('go').textContent = S.phase === 'fight' ? (YOU.pending ? `受けて${MOVES_G[YOU.pending.id].name}で返す！` : `${MOVES_G[YOU.queue[0]].name}を出す（スペース）`) : S.phase === 'title' ? '始める（スペース）' : 'もう一度（スペース）';
+}
+function start() {
+  for (const fi of FIGHTERS) { fi.act = null; fi.mix = null; fi.fall = null; fi.hits = 0; fi.blocks = 0; fi.queue = []; fi.pending = null; refill(fi); }
+  cpu.plan = null; cpu.nextIdle = S.beat + rnd(1.5, 3);
+  S.phase = 'fight'; S.winner = null;
+}
+function button() {
+  if (S.phase === 'title') start();
+  else if (S.phase === 'over') { if (S.time - S.overAt > 1.2) start(); }
+  else press(YOU);
+}
+
+// ---------- 描画 ----------
+const cam = { yaw: 0, pitch: 0.12, zoom: 1, t: [0, 0.85, 0, 4.2] };
+function drawFighter(fi, t, V, dt) {
+  let o, fwd = 0, back = 0;
+  if (fi.fall) { o = fallOut(fi); back = o.back; }
+  else ({ o, fwd, back } = fighterPose(fi, t));
+  o = placeOut(o, fi.place);
+  o.x += fi.sg * (back - fwd);                                  // 相手へ踏み込む・相手から離れる
+  const Wm = poseWm(o);
+  const sh = 1 / (1 + o.lift * 3);
+  drawMesh(SHADOW, I4, M.mul(V, M.mul(M.tr(Wm.root[3], 0.012, Wm.root[11]), [sh,0,0,0, 0,1,0,0, 0,0,sh,0, 0,0,0,1])), true);
+  for (const [name] of JOINTS) {
+    if (!MODEL[name] || COVERED.has(name) || UNDER_CLOTHES.has(name)) continue;
+    drawMesh(MODEL[name], Wm[name], M.mul(V, Wm[name]));
+  }
+  for (const sk of SKINS) if (sk.part !== 'leg') drawSkin(sk, Wm, V);
+  for (const [j, mesh] of CLOTHES.gi.rigid) drawMesh(mesh, Wm[j], M.mul(V, Wm[j]));
+  for (const tb of CLOTHES.gi.tubes) drawSkin(tb, Wm, V);
+  simCloth(fi.umanori, Wm, dt);
+  for (const sl of fi.sleeves) simCloth(sl, Wm, dt);
+  clothVsCloth(fi.sleeves, fi.umanori);
+  for (const sl of fi.sleeves) drawCloth(sl, V, PAL.gi, PAL.giIn);
+  drawCloth(fi.umanori, V, PAL.hakama, PAL.hakamaIn);
+  drawMesh(CLOTHES.himo, Wm.pelvis, M.mul(V, Wm.pelvis));
+  drawMesh(CLOTHES.koshiita, Wm.pelvis, M.mul(V, Wm.pelvis));
+}
+function render(dt) {
+  const t = S.beat;
+  step(dt);
+  paintFloor(t);
+  const V = M.mul(M.tr(0, 0, cam.t[3] * cam.zoom), M.mul(M.rx(-cam.pitch), M.mul(M.ry(cam.yaw), M.tr(-cam.t[0], -cam.t[1], -cam.t[2]))));
+  const hy = H / 2 - F * Math.tan(cam.pitch);
+  for (let y = 0; y < H; y++) {
+    const k = clamp(1 - (hy - y) / (H * 0.9), 0, 1), e = k * k;
+    pix.fill(pack(SKY[0] + (FOG[0]-SKY[0])*e | 0, SKY[1] + (FOG[1]-SKY[1])*e | 0, SKY[2] + (FOG[2]-SKY[2])*e | 0), y * W, y * W + W);
+  }
+  zb.fill(0); drawn = 0; wire.length = 0;
+  drawMesh(FLOOR, I4, V);
+  for (const fi of FIGHTERS) drawFighter(fi, t, V, dt);
+  ctx.putImageData(img, 0, 0);
+  hud();
+}
+
+// ---------- 操作：ボタン1つ（スペース・エンター・画面を押す） ----------
+$('go').addEventListener('pointerdown', e => { e.preventDefault(); button(); });
+cv.addEventListener('pointerdown', e => { e.preventDefault(); button(); });
+addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); button(); } });
+
+// ---------- ループ ----------
+let last = performance.now();
+function frame(now) {
+  const dt = clamp((now - last) / 1000, 0, 0.05); last = now;
+  S.beat += dt * BPM / 60;
+  render(dt);
+  requestAnimationFrame(frame);
+}
+for (const fi of FIGHTERS) refill(fi);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
