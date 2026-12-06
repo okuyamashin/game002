@@ -109,6 +109,7 @@ body.wire #help,body.wire #credit{color:var(--dim);background:rgba(10,15,21,.7)}
 <div id="det" class="pan">
   <h2 id="dTitle"></h2>
   <div id="tiles"></div>
+  <p class="note" id="shotNote" hidden></p>
   <div id="prof">
     <h3>標高プロファイル (ティー → グリーン)</h3>
     <svg id="psvg" viewBox="0 0 340 150" role="img" aria-label="ホールの標高プロファイル"></svg>
@@ -138,6 +139,7 @@ body.wire #help,body.wire #credit{color:var(--dim);background:rgba(10,15,21,.7)}
     <li><b>バンカー</b>: 中心がホールの範囲の中にあるか、範囲の縁から 15 m 以内のもの。グリーン周りはグリーンの縁から 12 m 以内。</li>
   </ul>
   <p>写真: 国土地理院 シームレス空中写真。地図表示の色分けは OSM の地物から描いています。</p>
+  <p><b>木</b>: 空中写真で暗く写っている林に、同じ形の松を高さだけ変えて置いています (およそ 8〜18 m)。フェアウェイ、グリーン、ティー、バンカー、池の上には置いていません。1 本ずつの位置ではなく、林の並びの目安です。</p>
   <button class="btn pri" id="ovClose">閉じる</button>
 </div></div>
 
@@ -146,6 +148,7 @@ body.wire #help,body.wire #credit{color:var(--dim);background:rgba(10,15,21,.7)}
 'use strict';
 const C = __COURSE__;
 const AERIAL_SRC = '__AERIAL__';
+const TREES = __TREES__;
 const YD = 1.0936133;
 
 // ---------- 地形 ----------
@@ -222,6 +225,51 @@ gGeo.setIndex(new THREE.BufferAttribute(idx, 1));
 const gMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
 const ground = new THREE.Mesh(gGeo, gMat); scene.add(ground);
 
+// 同じ形の松。高さは trees.json、地面の高さは標高。線の表示では隠す
+const TREE_H = 12;
+function pineGeometry() {
+  const pos = [], col = [], idx = [];
+  const add = (x, y, z, c) => { pos.push(x, y, z); col.push(c[0], c[1], c[2]); return pos.length / 3 - 1; };
+  const cone = (rad, y0, h, segs, c) => {
+    const tip = add(0, y0 + h, 0, c), ring = [];
+    for (let i = 0; i < segs; i++) { const a = i / segs * Math.PI * 2; ring.push(add(Math.cos(a) * rad, y0, Math.sin(a) * rad, c)); }
+    for (let i = 0; i < segs; i++) idx.push(tip, ring[i], ring[(i + 1) % segs]);
+  };
+  const trunk = (rad, h, segs, c) => {
+    const bot = [], top = [];
+    for (let i = 0; i < segs; i++) {
+      const a = i / segs * Math.PI * 2, x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      bot.push(add(x, 0, z, c)); top.push(add(x, h, z, c));
+    }
+    for (let i = 0; i < segs; i++) { const j = (i + 1) % segs; idx.push(bot[i], top[i], bot[j], top[i], top[j], bot[j]); }
+  };
+  trunk(0.35, 2.6, 5, [0.42, 0.30, 0.16]);
+  cone(3.1, 1.6, 5.4, 7, [0.14, 0.34, 0.13]);
+  cone(2.3, 4.4, 4.6, 7, [0.18, 0.42, 0.16]);
+  cone(1.35, 7.0, 5.0, 6, [0.24, 0.50, 0.20]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+let trees = null;
+const treeM = new THREE.Matrix4(), treeP = new THREE.Vector3(), treeQ = new THREE.Quaternion(), treeS = new THREE.Vector3();
+function placeTrees() {
+  if (!trees) {
+    trees = new THREE.InstancedMesh(pineGeometry(), new THREE.MeshLambertMaterial({ vertexColors: THREE.VertexColors }), TREES.length);
+    trees.frustumCulled = false;
+    scene.add(trees);
+  }
+  for (let i = 0; i < TREES.length; i++) {
+    const x = TREES[i][0] / 10, z = TREES[i][1] / 10, k = (TREES[i][2] / 10) / TREE_H;
+    treeP.set(x, Y(x, z), z); treeS.set(k, k, k);
+    trees.setMatrixAt(i, treeM.compose(treeP, treeQ, treeS));
+  }
+  trees.instanceMatrix.needsUpdate = true;
+  trees.visible = skin !== 'wire';
+}
+
 // 地図のテクスチャ (OSM の地物を色分けして描く)
 function paintMap() {
   const maxT = Math.min(4096, R.capabilities.maxTextureSize);
@@ -267,6 +315,7 @@ function applyHeights() {
   for (let k = 0; k < nV; k++) gPos[k * 3 + 1] = (HH[k] - H0) * EX;
   gGeo.attributes.position.needsUpdate = true; gGeo.computeVertexNormals();
   if (skin === 'wire') buildWire();
+  placeTrees();
 }
 
 // ---------- 線 (ワイヤーフレーム) 表示 ----------
@@ -330,6 +379,7 @@ function setSkin(name) {
   if (wire && !wireGroup.children.length) buildWire();
   const bg = wire ? NIGHT : SKY;
   scene.background = bg; scene.fog.color = bg;
+  if (trees) trees.visible = !wire;
   document.body.classList.toggle('wire', wire);
   if (!wire) {
     const photo = name === 'photo';
@@ -383,6 +433,8 @@ function ribbon(pts, width, lift, mat, step = 2) {
   return new THREE.Mesh(g, mat);
 }
 const mRib = new THREE.MeshBasicMaterial({ color: 0xffd54a, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 });
+const mShot = new THREE.MeshBasicMaterial({ color: 0xfff6e8, transparent: true, opacity: .92, side: THREE.DoubleSide, depthWrite: false });
+const mLand = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8 });
 const mLine = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .55 });
 const mEdge = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .9 });
 
@@ -404,7 +456,42 @@ function buildHoles() {
     // ティー (いちばん後ろ)
     const [tx, tz] = h.line[0];
     const tee = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 3), poleMat); tee.position.set(tx, Y(tx, tz) + .6, tz); holeGroup.add(tee);
+    if (sel && h.course === 'New' && h.no === 8) holeGroup.add(teeShot(h));
   }
+}
+// New 8 のティショット。右バンカーの手前、フェアウェイ右半分の範囲と、その真ん中へ向かう弧。
+function teeShot(h) {
+  const landS = 210, off = 6;
+  const [x, z] = along(h, landS), [x2, z2] = along(h, landS + 10);
+  let dx = x2 - x, dz = z2 - z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+  const rx = -dz, rz = dx;
+  const lx = x + rx * off, lz = z + rz * off;
+  const g = new THREE.Group();
+  const patch = [], N = 28, ind = [];
+  patch.push(lx, Y(lx, lz) + 0.8, lz);
+  for (let i = 0; i <= N; i++) {
+    const a = i / N * Math.PI * 2;
+    const px = lx + Math.cos(a) * 14 * dx + Math.sin(a) * 6 * rx;
+    const pz = lz + Math.cos(a) * 14 * dz + Math.sin(a) * 6 * rz;
+    patch.push(px, Y(px, pz) + 0.8, pz);
+  }
+  for (let i = 1; i <= N; i++) ind.push(0, i, i + 1);
+  ind.push(0, N + 1, 1);
+  const pg = new THREE.BufferGeometry();
+  pg.setAttribute('position', new THREE.Float32BufferAttribute(patch, 3)); pg.setIndex(ind);
+  g.add(new THREE.Mesh(pg, mLand));
+  const [tx, tz] = h.line[0];
+  const n = 36, pos = [], idx = [];
+  const sx = lx - tx, sz = lz - tz, sl = Math.hypot(sx, sz) || 1, px = -sz / sl, pz = sx / sl, hw = 1.6;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, qx = tx + sx * t, qz = tz + sz * t, qy = Y(qx, qz) + Math.sin(Math.PI * t) * 26 + 0.5;
+    pos.push(qx + px * hw, qy, qz + pz * hw, qx - px * hw, qy, qz - pz * hw);
+    if (i) { const q = i * 2; idx.push(q - 2, q - 1, q, q - 1, q + 1, q); }
+  }
+  const ag = new THREE.BufferGeometry();
+  ag.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ag.setIndex(idx);
+  g.add(new THREE.Mesh(ag, mShot));
+  return g;
 }
 
 // ---------- カメラ (オービット) ----------
@@ -550,6 +637,11 @@ function renderDetail() {
     tile('グリーン', fmt(h.green_area), 'm²', h.greens > 1 ? `グリーン ${h.greens} 面` : '') +
     tile('グリーンの傾き', h.green_slope == null ? '—' : fmt(h.green_slope, 1), '%', h.green_down == null ? '' : `${compass(h.green_down)}へ下る`) +
     tile('フェアウェイ', fmt(h.fairway_area / 100) , 'a', `${fmt(h.fairway_area)} m²`);
+  const note = document.getElementById('shotNote');
+  if (h.course === 'New' && h.no === 8) {
+    note.hidden = false;
+    note.textContent = 'オレンジはティショットの着弾の目安です。右バンカーの手前、フェアウェイの右半分。白い弧はその真ん中へ向かう弾道で、その通りに打てなくても、このあたりへ飛べば足りる、という幅です。';
+  } else note.hidden = true;
   renderProfile();
 }
 
