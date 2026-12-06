@@ -1402,6 +1402,23 @@ function solveKick(p, s, Ta, Tk, it = 14) {                          // 蹴り�
     V.forEach(([v, i], k) => { v[i] += clamp(d[k], -0.3, 0.3); });
     sh[0] = Math.max(0.02, sh[0]);
   }
+  return res().reduce((a, x) => a + x * x, 0);                    // 残ったずれ（2乗和）
+}
+// 前のコマの解から解いて合わなければ（太ももの角度の表し方が行き詰まる向きで止まることがある）、
+// seeds の姿勢から解き直して、いちばん合ったものを使う
+function solveKickSafe(p, s, Ta, Tk, seeds) {
+  const th = 'thigh' + s, sh = 'shin' + s;
+  let err = solveKick(p, s, Ta, Tk);
+  if (err < 1e-4) return err;
+  let best = [p[th].slice(), p[sh].slice()];
+  for (const [t0, s0] of seeds) {
+    p[th] = t0.slice(); p[sh] = s0.slice();
+    const e = solveKick(p, s, Ta, Tk, 40);
+    if (e < err) { err = e; best = [p[th].slice(), p[sh].slice()]; }
+    if (err < 1e-4) break;
+  }
+  p[th] = best[0]; p[sh] = best[1];
+  return err;
 }
 const nrm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
 const footDirs = (yaw, tilt) => ({ toe: [Math.sin(yaw) * Math.cos(tilt), -Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt)],
@@ -1425,6 +1442,16 @@ function floorKey(D) {                                          // 蹴り足が�
               lean: [0, 0], nk: [0, 0], lift: 0, ext: 0, drop, heel: 0, stop: true, thigh: p['thigh' + ks].slice(), shin: p['shin' + ks].slice() };
   D._fk = { bf: BF, v }; return v;
 }
+const DIR_FIELDS = new Set(['d1', 'd2', 'toe', 'sole']);
+// 2つの向きの間を、近い側の弧に沿って割合 w だけ回す
+function slerpDir(a, b, w) {
+  const p = nrm(a), q = nrm(b), c = clamp(p[0] * q[0] + p[1] * q[1] + p[2] * q[2], -1, 1), ang = Math.acos(c);
+  if (ang < 1e-4) return p;
+  const sa = Math.sin(ang);
+  if (sa < 1e-3) return nrm(p.map((x, i) => x + (q[i] - x) * w));   // ちょうど反対向きは決めようがないので数で混ぜる（使わない）
+  const k0 = Math.sin((1 - w) * ang) / sa, k1 = Math.sin(w * ang) / sa;
+  return p.map((x, i) => k0 * x + k1 * q[i]);
+}
 // エルミート曲線：stop の付いた時刻（床・蹴り切り）では止まり、途中の時刻（抱え込み）は止まらずに通り抜ける
 function sampleKeys(keys, u) {
   let i = 0; while (i < keys.length - 2 && u > keys[i + 1].t) i++;
@@ -1435,7 +1462,13 @@ function sampleKeys(keys, u) {
     return Array.isArray(K[f]) ? K[f].map((_, c) => (Q[f][c] - P[f][c]) / w) : (Q[f] - P[f]) / w;
   };
   const h00 = 2 * s ** 3 - 3 * s * s + 1, h10 = s ** 3 - 2 * s * s + s, h01 = -2 * s ** 3 + 3 * s * s, h11 = s ** 3 - s * s, o = {};
+  // 向き（太もも・すね・足先・足裏）は数を混ぜず、球の上を一定の速さで回す。
+  // 抱え込み（すねが下・後ろ）→ 蹴り切り（すねが前・上）のように向きが反対近くまで変わると、
+  // 数を混ぜた途中のベクトルがほぼ 0 になり、向きが1コマで裏返る（つま先が飛ぶ）ため。
+  // 止まる時刻（stop）では速さ 0、通り抜ける時刻では止まらずに進む
+  const w = h01 + h10 * (A.stop ? 0 : 1) + h11 * (B.stop ? 0 : 1);
   for (const f of KF_FIELDS) {
+    if (DIR_FIELDS.has(f)) { o[f] = slerpDir(A[f], B[f], w); continue; }
     const m1 = tan(i, f), m2 = tan(i + 1, f), a = A[f], b = B[f];
     o[f] = Array.isArray(a) ? a.map((x, c) => h00 * x + h10 * dt * (m1 ? m1[c] : 0) + h01 * b[c] + h11 * dt * (m2 ? m2[c] : 0))
                             : h00 * a + h10 * dt * (m1 || 0) + h01 * b + h11 * dt * (m2 || 0);
@@ -1476,7 +1509,7 @@ function kickMove(id, name, D) {
       solveOne(p, ss, [-r[0] * L, ANKLE_H - rootY, -r[1] * L]);
       for (let j = 0; j < 2; j++) {                              // 股関節の位置は腰の向きで少し動くので、2回合わせる
         const h = legFK(p, ks).h, kn = h.map((x, c) => x + Lt * d1[c]), an = kn.map((x, c) => x + Ls * d2[c]);
-        solveKick(p, ks, an, kn);
+        solveKickSafe(p, ks, an, kn, [[F.thigh, F.shin], [[-1.2, 0, 0], [1.2, 0, 0]], [[0, 0, 0], [0.3, 0, 0]]]);
       }
     };
     solve();
