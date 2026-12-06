@@ -10,8 +10,8 @@ html,body{margin:0;height:100%;background:#07060f;color:#eee;font-family:system-
 #view{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
 #stage{position:relative;height:100%;max-width:100%;aspect-ratio:4/3}
 canvas{width:100%;height:100%;display:block;touch-action:none}
-.side{position:absolute;top:2.5%;width:40%;pointer-events:none;text-shadow:0 2px 0 #000,0 0 10px #000}
-#sideA{left:3%} #sideB{right:3%;text-align:right}
+.side{position:absolute;top:2%;width:38%;pointer-events:none;text-shadow:0 2px 0 #000,0 0 10px #000;background:rgba(14,8,4,.55);border-radius:10px;padding:.6% 1.2% 1%}
+#sideA{left:2%} #sideB{right:2%;text-align:right}
 .name{font-weight:900;font-style:italic;font-size:clamp(14px,2.6vw,28px);color:#fff}
 #sideA .name{text-shadow:0 3px 0 #1c8fd0,0 0 14px #000} #sideB .name{text-shadow:0 3px 0 #e07a1c,0 0 14px #000}
 .meter{margin-top:4px;font-size:clamp(10px,1.4vw,14px);color:#ddd}
@@ -34,7 +34,8 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 #big{position:absolute;left:0;right:0;top:36%;text-align:center;pointer-events:none;text-shadow:0 4px 0 #e0287a,0 0 24px #000}
 #big b{display:block;font-size:clamp(30px,8vw,84px);font-style:italic;font-weight:900}
 #big span{font-size:clamp(12px,2vw,20px);color:#eee;text-shadow:0 2px 0 #000}
-#rules{position:absolute;left:8%;right:8%;bottom:6%;font-size:clamp(10px,1.4vw,14px);line-height:1.6;color:#ddd;text-shadow:0 1px 0 #000;text-align:center;pointer-events:none}
+#rules{position:absolute;left:8%;right:8%;bottom:6%;background:rgba(14,8,4,.6);border-radius:10px;padding:1% 2%;font-size:clamp(10px,1.4vw,14px);line-height:1.6;color:#ddd;text-shadow:0 1px 0 #000;text-align:center;pointer-events:none}
+#rules:empty{display:none}
 #panel{flex:none;background:#110f22;border-top:1px solid #2a2550;padding:10px 12px;display:flex;justify-content:center}
 #go{font:900 clamp(16px,2.4vw,24px) system-ui,sans-serif;color:#fff;background:#e0287a;border:2px solid #ff7fb8;border-radius:12px;padding:12px 0;width:min(520px,90%);cursor:pointer}
 #go:active{transform:translateY(2px)}
@@ -62,7 +63,9 @@ SMOOTH = true; SEG = 4; HEAD_NEW = true;
 Object.assign(BODY, { sex: 0, fat: 0, muscle: 0.2, height: 1, heads: 6.5, shoulder: 0, hip: 0 });
 applyBody(BODY);
 const PAL = { top: [196, 40, 40], pants: [40, 52, 112], belt: [24, 22, 22], under: [36, 36, 48], skin: [232, 184, 148], hair: [32, 26, 22], arm: [232, 184, 148], glove: [150, 24, 24], shoe: [34, 34, 38], hakama: [46, 50, 92], hakamaIn: [30, 32, 58], himo: [28, 30, 56], gi: [236, 232, 220], giIn: [170, 166, 158], giEdge: [192, 184, 166] };
-let MODEL = buildModel(PAL), SKINS = buildSkins(PAL), CLOTHES = buildClothes(PAL);
+let MODEL = buildModel(PAL), SKINS = buildSkins(PAL);
+// 袴の色は一人ずつ：あなたは紺、相手は臙脂（えんじ）
+const PAL_B = Object.assign({}, PAL, { hakama: [118, 34, 46], hakamaIn: [74, 22, 30], himo: [70, 20, 28] });
 const SKIN_ON = true, CLOTH_MODE = 2, HAKAMA_MODE = 2;
 buildCloths();
 
@@ -161,10 +164,10 @@ function measureMoves() {
 measureMoves();
 
 // ---------- 二人 ----------
-const mkFighter = (name, sg) => ({ name, sg, place: { x: sg * GAP, z: 0, f: sg * Math.PI / 2 },
+const mkFighter = (name, sg, pal) => ({ name, sg, pal, clothes: buildClothes(pal), place: { x: sg * GAP, z: 0, f: sg * Math.PI / 2 },
   umanori: makeUmanori(), sleeves: [SLEEVE_CLOTH('L'), SLEEVE_CLOTH('R')],
   act: null, mix: null, last: null, fall: null, hits: 0, blocks: 0, queue: [], idleSince: 0 });
-const FIGHTERS = [mkFighter('あなた', -1), mkFighter('相手', 1)];
+const FIGHTERS = [mkFighter('あなた', -1, PAL), mkFighter('相手', 1, PAL_B)];
 const [YOU, CPU] = FIGHTERS;
 const S = { beat: 0, time: 0, phase: 'title', overAt: 0, winner: null };
 const other = fi => fi === YOU ? CPU : YOU;
@@ -400,8 +403,78 @@ function button() {
   else press(YOU);
 }
 
+// ---------- 道場（床・壁・窓）：光の計算をせず、決めた色のまま描く ----------
+// カメラは -z 側から +z を見る。奥の壁は z = BACK、左右の壁は x = ±SIDE
+const BACK = 4.5, SIDE = 6.5, FRONT = -5, ROOM_H = 4.8;
+SKY.splice(0, 3, 30, 22, 17); FOG.splice(0, 3, 58, 44, 32);      // 天井の暗がりと、暖かい霧（doll.js の色をこのページだけ上書き）
+SHADOW.c.fill([78, 52, 30]);
+const tint = (c, k) => c.map(v => clamp(v * k, 0, 255) | 0);
+function buildDojo() {
+  const T = [], C = [];
+  const quad = (a, b, c, d, want, col) => {
+    for (let [p, q, r] of [[a, b, c], [a, c, d]]) {
+      const ux = q[0]-p[0], uy = q[1]-p[1], uz = q[2]-p[2], vx = r[0]-p[0], vy = r[1]-p[1], vz = r[2]-p[2];
+      if ((uy*vz-uz*vy)*want[0] + (uz*vx-ux*vz)*want[1] + (ux*vy-uy*vx)*want[2] < 0) [q, r] = [r, q];
+      T.push([...p, ...q, ...r]); C.push(col);
+    }
+  };
+  let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // 床：板張り。板は二人を結ぶ向き（x）に長く、継ぎ目をずらす。板ごとに少し色を変える
+  const WOOD = [152, 104, 60], BW = 0.18, BL = 1.8, UP = [0, 1, 0];
+  for (let z = FRONT, row = 0; z < BACK; z += BW, row++) {
+    const z1 = Math.min(BACK, z + BW - 0.006);                   // 板の間の細い溝には、床の下の霧の色（焦げ茶）が見える
+    for (let x = -SIDE - (row * 0.67 % 1) * BL; x < SIDE; x += BL) {
+      const x0 = Math.max(-SIDE, x), x1 = Math.min(SIDE, x + BL - 0.006);
+      if (x1 <= x0) continue;
+      quad([x0, 0, z], [x1, 0, z], [x1, 0, z1], [x0, 0, z1], UP, tint(WOOD, 0.85 + 0.25 * rand()));
+    }
+  }
+  // 開始線：二人の立ち位置の前に、白い線
+  for (const sg of [-1, 1]) { const x = sg * (GAP - 0.25); quad([x - 0.03, 0.003, -0.35], [x + 0.03, 0.003, -0.35], [x + 0.03, 0.003, 0.35], [x - 0.03, 0.003, 0.35], UP, [228, 222, 206]); }
+  // 壁：腰板（縦の板）・白壁・長押（横の材）・上の白壁・天井際の梁
+  const PLASTER = [206, 196, 174], DARK = [88, 56, 34], PANEL = [120, 80, 46];
+  const wall = (u0, u1, at, axis, inward) => {                  // axis 'z'：奥の壁（u は x）、'x'：横の壁（u は z）
+    const P = (u, y, d = 0) => axis === 'z' ? [u, y, at - d * Math.sign(at)] : [at - d * Math.sign(at), y, u];
+    const band = (y0, y1, col, d = 0) => quad(P(u0, y0, d), P(u1, y0, d), P(u1, y1, d), P(u0, y1, d), inward, col);
+    band.u = (a, b, col) => quad(P(a, 0), P(b, 0), P(b, 0.95), P(a, 0.95), inward, col);
+    for (let u = u0; u < u1; u += 0.45) { const e = Math.min(u1, u + 0.45);   // 腰板：縦の板を並べ、板ごとに色を変える
+      band.u(u, e, tint(PANEL, 0.85 + 0.25 * rand())); }
+    band(0.95, 1.02, DARK, 0.02);                                // 腰板の上の見切り
+    band(1.02, 2.6, PLASTER);
+    band(2.6, 2.74, DARK, 0.02);                                 // 長押
+    band(2.74, ROOM_H - 0.3, tint(PLASTER, 0.92));
+    band(ROOM_H - 0.3, ROOM_H, DARK, 0.03);                      // 天井際の梁
+    for (let u = Math.ceil(u0 / 2.4) * 2.4; u <= u1 + 1e-6; u += 2.4) {   // 柱
+      const a = Math.max(u0, u - 0.09), b = Math.min(u1, u + 0.09);
+      quad(P(a, 0, 0.04), P(b, 0, 0.04), P(b, ROOM_H, 0.04), P(a, ROOM_H, 0.04), inward, DARK);
+    }
+  };
+  wall(-SIDE, SIDE, BACK, 'z', [0, 0, -1]);
+  wall(FRONT, BACK, -SIDE, 'x', [1, 0, 0]);
+  wall(FRONT, BACK, SIDE, 'x', [-1, 0, 0]);
+  // 障子窓：奥の壁の柱の間に3つ。明るい紙と、細い組子（格子）
+  const PAPER = [246, 236, 206], KUMIKO = [104, 68, 40];
+  const win = (cx, cy, w, h, at) => {
+    const z = at - 0.03, z2 = at - 0.045, N = [0, 0, -1];
+    quad([cx - w / 2 - 0.05, cy - h / 2 - 0.05, z + 0.005], [cx + w / 2 + 0.05, cy - h / 2 - 0.05, z + 0.005], [cx + w / 2 + 0.05, cy + h / 2 + 0.05, z + 0.005], [cx - w / 2 - 0.05, cy + h / 2 + 0.05, z + 0.005], N, DARK);
+    quad([cx - w / 2, cy - h / 2, z], [cx + w / 2, cy - h / 2, z], [cx + w / 2, cy + h / 2, z], [cx - w / 2, cy + h / 2, z], N, PAPER);
+    const t = 0.018;
+    for (let i = 1; i < 4; i++) { const x = cx - w / 2 + w * i / 4; quad([x - t, cy - h / 2, z2], [x + t, cy - h / 2, z2], [x + t, cy + h / 2, z2], [x - t, cy + h / 2, z2], N, KUMIKO); }
+    for (let j = 1; j < 5; j++) { const y = cy - h / 2 + h * j / 5; quad([cx - w / 2, y - t, z2], [cx + w / 2, y - t, z2], [cx + w / 2, y + t, z2], [cx - w / 2, y + t, z2], N, KUMIKO); }
+  };
+  for (const cx of [-3.6, 3.6]) win(cx, 1.8, 1.7, 1.25, BACK);
+  // 正面の額：白木の枠に、明るい紙
+  const fz = BACK - 0.05, N = [0, 0, -1];
+  quad([-1.1, 1.35, fz], [1.1, 1.35, fz], [1.1, 2.3, fz], [-1.1, 2.3, fz], N, [70, 44, 26]);
+  quad([-1.0, 1.43, fz - 0.01], [1.0, 1.43, fz - 0.01], [1.0, 2.22, fz - 0.01], [-1.0, 2.22, fz - 0.01], N, [232, 224, 200]);
+  // 額の中の墨の線（字のかわりの、太い横線3本）
+  for (const [y, w] of [[2.02, 1.3], [1.83, 1.5], [1.64, 1.1]]) quad([-w / 2, y - 0.035, fz - 0.02], [w / 2, y - 0.035, fz - 0.02], [w / 2, y + 0.035, fz - 0.02], [-w / 2, y + 0.035, fz - 0.02], N, [40, 34, 30]);
+  return mk(T, C);
+}
+const DOJO = buildDojo();
+
 // ---------- 描画 ----------
-const cam = { yaw: 0, pitch: 0.12, zoom: 1, t: [0, 0.85, 0, 4.2] };
+const cam ={ yaw: 0, pitch: 0.12, zoom: 1, t: [0, 0.85, 0, 4.2] };
 function drawFighter(fi, t, V, dt) {
   let o, fwd = 0, back = 0;
   if (fi.fall) { o = fallOut(fi); back = o.back; }
@@ -416,20 +489,20 @@ function drawFighter(fi, t, V, dt) {
     drawMesh(MODEL[name], Wm[name], M.mul(V, Wm[name]));
   }
   for (const sk of SKINS) if (sk.part !== 'leg') drawSkin(sk, Wm, V);
-  for (const [j, mesh] of CLOTHES.gi.rigid) drawMesh(mesh, Wm[j], M.mul(V, Wm[j]));
-  for (const tb of CLOTHES.gi.tubes) drawSkin(tb, Wm, V);
+  const CL = fi.clothes;
+  for (const [j, mesh] of CL.gi.rigid) drawMesh(mesh, Wm[j], M.mul(V, Wm[j]));
+  for (const tb of CL.gi.tubes) drawSkin(tb, Wm, V);
   simCloth(fi.umanori, Wm, dt);
   for (const sl of fi.sleeves) simCloth(sl, Wm, dt);
   clothVsCloth(fi.sleeves, fi.umanori);
   for (const sl of fi.sleeves) drawCloth(sl, V, PAL.gi, PAL.giIn);
-  drawCloth(fi.umanori, V, PAL.hakama, PAL.hakamaIn);
-  drawMesh(CLOTHES.himo, Wm.pelvis, M.mul(V, Wm.pelvis));
-  drawMesh(CLOTHES.koshiita, Wm.pelvis, M.mul(V, Wm.pelvis));
+  drawCloth(fi.umanori, V, fi.pal.hakama, fi.pal.hakamaIn);
+  drawMesh(CL.himo, Wm.pelvis, M.mul(V, Wm.pelvis));
+  drawMesh(CL.koshiita, Wm.pelvis, M.mul(V, Wm.pelvis));
 }
 function render(dt) {
   const t = S.beat;
   step(dt);
-  paintFloor(t);
   const V = M.mul(M.tr(0, 0, cam.t[3] * cam.zoom), M.mul(M.rx(-cam.pitch), M.mul(M.ry(cam.yaw), M.tr(-cam.t[0], -cam.t[1], -cam.t[2]))));
   const hy = H / 2 - F * Math.tan(cam.pitch);
   for (let y = 0; y < H; y++) {
@@ -437,7 +510,7 @@ function render(dt) {
     pix.fill(pack(SKY[0] + (FOG[0]-SKY[0])*e | 0, SKY[1] + (FOG[1]-SKY[1])*e | 0, SKY[2] + (FOG[2]-SKY[2])*e | 0), y * W, y * W + W);
   }
   zb.fill(0); drawn = 0; wire.length = 0;
-  drawMesh(FLOOR, I4, V);
+  drawMesh(DOJO, I4, V, true);
   for (const fi of FIGHTERS) drawFighter(fi, t, V, dt);
   ctx.putImageData(img, 0, 0);
   hud();
