@@ -56,6 +56,7 @@ input[type=file]{display:none}
       <button id="skinBtn" class="on">皮 あり</button>
       <button id="clothBtn" class="on">服 タイト</button>
       <button id="hakamaBtn">袴 なし</button>
+      <button id="headBtn" class="on">頭 新</button>
       <button id="closeBtn">顔アップ</button>
       <button id="wireBtn">ワイヤー</button>
       <button id="bodyBtn" class="on">体型 ▾</button>
@@ -275,6 +276,178 @@ function ringStack(rings, ef, eb) {
   return orient(T);
 }
 
+// ---------- 頭キット：頭だけ別の細かさで作る網目（差し替え可能） ----------
+// 縦は rows の段（角数 S で曲線補間）、周りは 16×SEG 方向。方向は顔の側に詰めて、後頭部は粗くする。
+// rows = [高さ y, 半幅, 後ろ端 z, 前端 z, 前の丸さ, 後ろの丸さ]（丸さは超楕円の指数、大きいほど平ら）。
+// bumps = [正面からの角度, 高さ, 角度の広がり, 高さの広がり, 盛り上がり]：左右対称に面を押し出す・へこませる
+// 比率は ref/head の資料（Loomis・Fairbanks・頭蓋骨）から：幅 ÷ 高さ ≈ 0.66、奥行き ÷ 高さ ≈ 0.86、目は高さの半分
+const HEAD_KITS = {
+  male: {
+    rows: [
+      [-0.048, 0.016, 0.052, 0.088, 2.2, 2.0],   // あご先の下
+      [-0.036, 0.040, 0.022, 0.102, 2.4, 2.0],   // あご先
+      [-0.016, 0.060, -0.010, 0.107, 2.6, 2.1],  // 下あご
+      [ 0.004, 0.070, -0.048, 0.109, 2.8, 2.2],  // えら（下あごの角）
+      [ 0.028, 0.074, -0.076, 0.112, 2.8, 2.2],  // 口
+      [ 0.052, 0.080, -0.106, 0.112, 2.7, 2.2],  // 鼻の下・後頭部の下
+      [ 0.076, 0.086, -0.124, 0.108, 2.6, 2.2],  // 頬骨
+      [ 0.098, 0.090, -0.133, 0.106, 2.6, 2.2],  // 目
+      [ 0.120, 0.093, -0.137, 0.115, 2.6, 2.2],  // 眉
+      [ 0.148, 0.094, -0.136, 0.111, 2.5, 2.2],  // 額
+      [ 0.178, 0.090, -0.126, 0.097, 2.4, 2.2],
+      [ 0.204, 0.078, -0.106, 0.074, 2.3, 2.2],
+      [ 0.226, 0.055, -0.072, 0.040, 2.2, 2.1],
+      [ 0.240, 0.020, -0.026, 0.004, 2.0, 2.0],  // 頭のてっぺん
+    ],
+    bumps: [
+      [0.00, 0.120, 0.45, 0.010, 0.005],    // 眉の骨（眉間から左右へ）
+      [0.29, 0.097, 0.18, 0.013, -0.009],   // 目のくぼみ
+      [0.85, 0.078, 0.30, 0.016, 0.006],    // 頬骨
+      [1.10, 0.135, 0.25, 0.020, -0.004],   // こめかみ
+      [1.40, 0.002, 0.30, 0.018, 0.006],    // えら
+      [0.00, -0.030, 0.28, 0.013, 0.005],   // あご先
+      [0.45, 0.040, 0.30, 0.016, -0.003],   // 頬の下（口の横）
+    ],
+    // 生え際の高さ（正面からの角度ごと）と髪の厚み（生え際 → 頭頂）
+    hairline: [[0, 0.170], [0.6, 0.160], [1.0, 0.132], [1.35, 0.120], [1.9, 0.116], [2.25, 0.05], [Math.PI, 0.018]],   // 横は耳の上を回る
+    hair: [0.007, 0.016],
+    eye: { x0: 0.016, x1: 0.05, y0: 0.093, y1: 0.101 },
+    brow: { x0: 0.013, x1: 0.056, y0: 0.115, y1: 0.122 },
+    mouth: { w: 0.022, y0: 0.029, y1: 0.035 },
+    ear: { y0: 0.055, y1: 0.112, z0: -0.03, z1: 0.012, k: 1 },   // k：耳の開き
+    nose: { top: 0.108, tip: 0.062, base: 0.05, out: 0.03, wing: 0.017 },
+  },
+  // 女性：資料の男女差どおり、眉の骨・えら・あご先を弱め、額は立てて丸く、あごは細く。
+  // 目と唇は少し大きく、鼻は小さく。髪は耳を隠してえりあしの下まで（ボブ）
+  female: {
+    rows: [
+      [-0.046, 0.014, 0.050, 0.084, 2.2, 2.0],
+      [-0.034, 0.034, 0.024, 0.097, 2.3, 2.0],
+      [-0.014, 0.052, -0.008, 0.103, 2.4, 2.1],
+      [ 0.006, 0.062, -0.044, 0.106, 2.5, 2.2],
+      [ 0.028, 0.068, -0.072, 0.109, 2.5, 2.2],
+      [ 0.052, 0.075, -0.100, 0.110, 2.5, 2.2],
+      [ 0.076, 0.081, -0.118, 0.107, 2.5, 2.2],
+      [ 0.098, 0.085, -0.127, 0.104, 2.5, 2.2],
+      [ 0.120, 0.088, -0.131, 0.108, 2.4, 2.2],
+      [ 0.148, 0.089, -0.131, 0.108, 2.4, 2.2],
+      [ 0.178, 0.086, -0.121, 0.098, 2.3, 2.2],
+      [ 0.204, 0.075, -0.102, 0.077, 2.2, 2.2],
+      [ 0.226, 0.053, -0.070, 0.043, 2.1, 2.1],
+      [ 0.240, 0.020, -0.026, 0.006, 2.0, 2.0],
+    ],
+    bumps: [
+      [0.00, 0.120, 0.45, 0.010, 0.0015],
+      [0.29, 0.097, 0.18, 0.013, -0.006],
+      [0.85, 0.080, 0.30, 0.016, 0.006],
+      [1.10, 0.135, 0.25, 0.020, -0.002],
+      [1.40, 0.002, 0.30, 0.018, 0.001],
+      [0.00, -0.030, 0.28, 0.013, 0.002],
+      [0.45, 0.040, 0.30, 0.016, -0.001],
+    ],
+    hairline: [[0, 0.172], [0.6, 0.162], [1.0, 0.128], [1.35, 0.09], [1.9, 0.0], [2.25, -0.03], [Math.PI, -0.04]],
+    hair: [0.012, 0.02],
+    eye: { x0: 0.017, x1: 0.05, y0: 0.092, y1: 0.102 },
+    brow: { x0: 0.015, x1: 0.054, y0: 0.117, y1: 0.121 },
+    mouth: { w: 0.019, y0: 0.027, y1: 0.036 },
+    ear: { y0: 0.058, y1: 0.106, z0: -0.028, z1: 0.01, k: 0.4 },
+    nose: { top: 0.105, tip: 0.064, base: 0.053, out: 0.022, wing: 0.014 },
+  },
+};
+// 2つの頭キットを混ぜる（段・こぶ・生え際の数がそろっているので、数を1つずつ線形に）
+const lerpDeep = (a, b, t) => typeof a === 'number' ? a + (b - a) * t : Array.isArray(a) ? a.map((v, i) => lerpDeep(v, b[i], t))
+  : Object.fromEntries(Object.keys(a).filter(k => k[0] !== '_').map(k => [k, lerpDeep(a[k], b[k] ?? a[k], t)]));
+const blendHeads = (A, B, t) => t <= 0 ? A : t >= 1 ? B : lerpDeep(A, B, t);
+let HEAD_KIT = HEAD_KITS.male, HEAD_NEW = true;
+const HEAD_DIRS = 16, headSeg = () => Math.min(SEG, 2);   // 頭の細かさは体と別：角数 ×4 でも 2 倍まで
+// 頭の面の点：段 r の超楕円上、角 φ（0 = +x の横、π/2 = 正面）に、こぶを外向きに足す
+function headPoint(kit, r, phi) {
+  const [y, w, z0, z1, ef, eb] = r, s = Math.sin(phi), c = Math.cos(phi), e = s >= 0 ? ef : eb;
+  const pw = (v, ex) => Math.sign(v) * Math.pow(Math.abs(v), ex);
+  const zc = (z0 + z1) / 2, hd = (z1 - z0) / 2, x = w * pw(c, 2 / e), z = zc + hd * pw(s, 2 / e);
+  let a = Math.abs(Math.atan2(c, s)), d = 0;     // 正面からの角度 0..π
+  for (const [a0, y0, sa, sy, h] of kit.bumps) d += h * Math.exp(-(((a - a0) / sa) ** 2) - ((y - y0) / sy) ** 2);
+  // 超楕円の外向き（水平）の向き
+  const nx = pw(c, (e - 1) * 2 / e) / Math.max(w, 1e-3), nz = pw(s, (e - 1) * 2 / e) / Math.max(hd, 1e-3), l = Math.hypot(nx, nz) || 1;
+  return [x + d * nx / l, y, z + d * nz / l];
+}
+// 高さ y の段を細かい補間から取り出す
+function headRowAt(kit, y) {
+  const R = kit._fine || (kit._fine = crResample(kit.rows, 8));
+  if (y <= R[0][0]) return R[0];
+  for (let i = 1; i < R.length; i++) if (R[i][0] >= y) {
+    const a = R[i - 1], b = R[i], t = (y - a[0]) / (b[0] - a[0]);
+    return a.map((v, j) => v + (b[j] - v) * t);
+  }
+  return R[R.length - 1];
+}
+const headPhis = n => { const out = []; for (let k = 0; k < n; k++) { const u = Math.PI / 2 + k * TAU / n; out.push(u - 0.45 * Math.sin(u - Math.PI / 2)); } return out; };
+// 正面側で x に来る点の z（目・眉・口を面に貼る）
+function headFrontZ(kit, x, y) {
+  const r = headRowAt(kit, y); let best = null;
+  for (let i = 0; i <= 96; i++) { const p = headPoint(kit, r, Math.PI / 2 - i / 96 * Math.PI / 2); if (!best || Math.abs(p[0] - x) < Math.abs(best[0] - x)) best = p; }
+  return best[2];
+}
+// 網目をつないで閉じる。段の端（あごの下・頭頂）は中心でふさぐ
+function gridTris(ring, capLo, capHi) {
+  const T = [], q = (a, b, c) => T.push([...a, ...b, ...c]), n = ring[0].length;
+  for (let i = 0; i < ring.length - 1; i++) for (let k = 0; k < n; k++) {
+    const a = ring[i][k], b = ring[i][(k + 1) % n], c = ring[i + 1][(k + 1) % n], d = ring[i + 1][k];
+    q(a, b, c); q(a, c, d);
+  }
+  if (capLo) for (let k = 0; k < n; k++) q(capLo, ring[0][(k + 1) % n], ring[0][k]);
+  if (capHi) { const L = ring[ring.length - 1]; for (let k = 0; k < n; k++) q(capHi, L[k], L[(k + 1) % n]); }
+  return T;
+}
+function headSkin(kit) {
+  const R = crResample(kit.rows, headSeg()), phis = headPhis(HEAD_DIRS * headSeg());
+  const ring = R.map(r => phis.map(f => headPoint(kit, r, f)));
+  const c = r => [0, r[0], (r[2] + r[3]) / 2];
+  return orient(gridTris(ring, c(R[0]), c(R[R.length - 1])));
+}
+// 髪：同じ網目を生え際から上だけ、頭の中心から外へ厚みぶん持ち上げる（生え際は面に付けて段差をふさぐ）
+// 首の付け根より下は頭に沿わず、まっすぐ下へ垂らす（ボブやえりあし）
+const HAIR_HANG = 0.05;
+function headHair(kit) {
+  const hl = kit.hairline;
+  const lineY = a => { for (let i = 1; i < hl.length; i++) if (hl[i][0] >= a) { const t = (a - hl[i - 1][0]) / (hl[i][0] - hl[i - 1][0]); return hl[i - 1][1] + (hl[i][1] - hl[i - 1][1]) * t; } return hl[hl.length - 1][1]; };
+  const top = kit.rows[kit.rows.length - 1][0], C = [0, 0.095, -0.012], phis = headPhis(HEAD_DIRS * headSeg()), m = 9 * headSeg();
+  const [t0, t1] = kit.hair;
+  const at = (f, v, th) => {
+    const a = Math.abs(Math.atan2(Math.cos(f), Math.sin(f))), y0 = lineY(a), y = y0 + (top - y0) * (1 - (1 - v) ** 1.6);
+    const hang = y < HAIR_HANG, p = headPoint(kit, headRowAt(kit, Math.max(y, HAIR_HANG)), f);
+    if (hang) p[1] = y;
+    const d = [p[0] - C[0], hang ? 0 : p[1] - C[1], p[2] - C[2]], l = Math.hypot(...d);
+    return p.map((u, j) => u + d[j] / l * th);
+  };
+  const ring = [phis.map(f => at(f, 0, 0.001))];
+  for (let i = 0; i <= m; i++) { const v = i / m; ring.push(phis.map(f => at(f, v, t0 + (t1 - t0) * Math.sqrt(v)))); }
+  const tr = kit.rows[kit.rows.length - 1];
+  return orient(gridTris(ring, null, [0, top + t1, (tr[2] + tr[3]) / 2]));
+}
+function headParts(kit, p) {
+  const { eye, brow, mouth, ear, nose } = kit, fz = (x, y) => headFrontZ(kit, x, y);
+  const plate = (x0, x1, y0, y1, out, th) => { const z = Math.max(fz(x0, (y0 + y1) / 2), fz(x1, (y0 + y1) / 2), fz((x0 + x1) / 2, (y0 + y1) / 2)) + out; return box(x0, x1, y0, y1, z - th, z); };
+  const side = (s, o) => o.map(([x0, x1, ...r]) => s > 0 ? [x0, x1, ...r] : [-x1, -x0, ...r]);
+  const out = [[headSkin(kit), p.skin], [headHair(kit), p.hair]];
+  for (const s of [1, -1]) {
+    const [ex0, ex1] = side(s, [[eye.x0, eye.x1]])[0], [bx0, bx1] = side(s, [[brow.x0, brow.x1]])[0];
+    out.push([plate(ex0, ex1, eye.y0, eye.y1, 0.001, 0.008), FACE], [plate(bx0, bx1, brow.y0, brow.y1, 0.002, 0.008), p.hair]);
+    const w = headPoint(kit, headRowAt(kit, (ear.y0 + ear.y1) / 2), 0)[0];   // 耳は横の面から少し外へ
+    // 前の縁は頭に付け、後ろの縁ほど外へ開く（横から見て面の向きが変わるので見分けられる）。上が広く下が細い
+    const E = [[ear.z1, ear.y0 + 0.012, 0.003], [ear.z1, ear.y1 - 0.004, 0.004], [ear.z0, ear.y1, 0.018 * ear.k], [ear.z0 + 0.012, ear.y0, 0.01 * ear.k]];
+    const V = E.flatMap(([z, y, o]) => [[s * (w - 0.006), y, z], [s * (w + o), y, z - 0.003 * (o > 0.005)]]);
+    out.push([orient([[0, 2, 4], [0, 4, 6], [1, 3, 5], [1, 5, 7], [0, 1, 3], [0, 3, 2], [2, 3, 5], [2, 5, 4], [4, 5, 7], [4, 7, 6], [6, 7, 1], [6, 1, 0]].map(f => f.flatMap(i => V[i]))), shade(p.skin, 0.93)]);
+  }
+  out.push([plate(-mouth.w, mouth.w, mouth.y0, mouth.y1, 0.001, 0.008), shade(p.skin, 0.62)]);
+  // 鼻：鼻筋の上・鼻先・小鼻2つ・鼻の下の5点
+  const zt = fz(0, nose.top), zb = fz(0, nose.base);
+  const N = [[0, nose.top, zt - 0.004], [0, nose.tip, fz(0, nose.tip) + nose.out], [nose.wing, nose.base + 0.008, fz(nose.wing, nose.base + 0.008) - 0.002],
+             [-nose.wing, nose.base + 0.008, fz(-nose.wing, nose.base + 0.008) - 0.002], [0, nose.base, zb - 0.002]];
+  out.push([orient([[0, 2, 1], [0, 1, 3], [1, 2, 4], [1, 4, 3], [0, 4, 2], [0, 3, 4]].map(f => f.flatMap(i => N[i]))), p.skin]);
+  return out;
+}
+
 // 胴の断面（体と服で共有する）。肩から首へ下りる傾斜つき
 // BASE_* が標準の体。体型のつまみで作り直したものが *_PROF / *_PTS に入る
 const BASE_PELVIS = [[0.12, -0.1], [0.165, 0.0], [0.15, 0.1]];
@@ -315,7 +488,7 @@ function buildModel(p) {
     spine: [[L(SPINE_PROF, 8, { sz: BF.sz.spine }), p.skin]],
     chest: [[chestTris(), p.skin], ...braParts(p.under)],   // 女性寄りなら、胸を覆うスポーツブラ型の下着   // 肩から首へ下りる傾斜
     neck:  [[L(limb([[0.05, -0.02], [0.048, 0.1]], BF.gNeck), 6), p.skin]],
-    head:  [[ringStack(HEAD_RINGS, 3, 2.2), p.skin], [ringStack(BF.sx >= 0.5 ? HAIR_BOB.concat(HAIR_RINGS) : HAIR_RINGS, 2.5, 2.2), p.hair],
+    head:  HEAD_NEW ? headParts(HEAD_KIT, p) : [[ringStack(HEAD_RINGS, 3, 2.2), p.skin], [ringStack(BF.sx >= 0.5 ? HAIR_BOB.concat(HAIR_RINGS) : HAIR_RINGS, 2.5, 2.2), p.hair],
             [orient([[0,1,2],[0,2,3],[0,3,1],[1,3,2]].map(f => f.flatMap(i => NOSE.slice(i * 3, i * 3 + 3)))), p.skin],
             [box(0.072, 0.088, 0.062, 0.112, -0.03, 0.01), p.skin], [box(-0.088, -0.072, 0.062, 0.112, -0.03, 0.01), p.skin],   // 耳
             [box(0.02, 0.048, 0.092, 0.101, 0.094, 0.104), FACE], [box(-0.048, -0.02, 0.092, 0.101, 0.094, 0.104), FACE],     // 目
@@ -1730,6 +1903,7 @@ function applyBody(B) {
   PELVIS_PROF = BASE_PELVIS.map(([r, y]) => [r * F.wP, y * ht]);
   SPINE_PROF = BASE_SPINE.map(([r, y]) => [r * F.wSp, y * ht]);
   CHEST_PLATE = blendPlates(CHEST_PLATES.male, CHEST_PLATES.female, clamp(F.sx, 0, 1));
+  HEAD_KIT = blendHeads(HEAD_KITS.male, HEAD_KITS.female, clamp(F.sx, 0, 1));
   ARM_PTS = limb(BASE_ARM, F.gArm); SLEEVE_PTS = limb(BASE_SLEEVE, F.gArm); GI_SLEEVE_PTS = limb(BASE_GI_SLEEVE, F.gArm);
   LEG_PTS = limb(BASE_LEG, F.gLeg); PANTS_PTS = limb(BASE_PANTS, F.gLeg);
   NECK_PTS = limb(BASE_NECK, F.gNeck);
@@ -2414,6 +2588,8 @@ const hakamaBtn = $('hakamaBtn');
 hakamaBtn.addEventListener('click', () => { HAKAMA_MODE = (HAKAMA_MODE + 1) % 3; hakamaBtn.textContent = '袴 ' + ['なし', '行灯', '馬乗'][HAKAMA_MODE]; hakamaBtn.classList.toggle('on', HAKAMA_MODE > 0); });
 const skinBtn = $('skinBtn');
 skinBtn.addEventListener('click', () => { SKIN_ON = !SKIN_ON; skinBtn.textContent = '皮 ' + (SKIN_ON ? 'あり' : 'なし'); skinBtn.classList.toggle('on', SKIN_ON); });
+const headBtn = $('headBtn');
+headBtn.addEventListener('click', () => { HEAD_NEW = !HEAD_NEW; headBtn.textContent = '頭 ' + (HEAD_NEW ? '新' : '旧'); headBtn.classList.toggle('on', HEAD_NEW); rebuildAll(); });
 const closeBtn = $('closeBtn');
 closeBtn.addEventListener('click', () => { cam.close = !cam.close; closeBtn.classList.toggle('on', cam.close); });
 // ---------- 体型のつまみ ----------
@@ -2464,6 +2640,7 @@ addEventListener('keydown', e => {
   if (k === 'c') clothBtn.click();
   if (k === 'h') hakamaBtn.click();
   if (k === 'f') closeBtn.click();
+  if (k === 'j') headBtn.click();
   if (k === 'b') setMode(MODE_NEXT[MODE]);
   if (k === ' ') { e.preventDefault(); $('tap').click(); }
   const d = parseInt(k, 10); if (d >= 1 && d <= MOVES.length) { S.auto = false; choose(d - 1); refreshButtons(); }
@@ -2496,7 +2673,7 @@ function frame(now) {
   const n = Math.floor(S.beat), on = S.beat - n < 0.25;
   dots.forEach((d, i) => d.classList.toggle('on', on && ((n % 4) + 4) % 4 === i));
   fpsN++; fpsT += dt; if (fpsT >= 0.5) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; }
-  $('info').innerHTML = `${W}×${H} ${SMOOTH ? 'グーロー' : 'フラット'} / ${fps} fps / 描画 ${ms.toFixed(1)} ms / ${polyCount()} ポリゴン<br>1〜${MOVES.length} 振り付け  0 おまかせ  スペース タップ  R 解像度  G 陰影  S 角数  K 皮  C 服  H 袴  B 種目（ダンス・ボクシング・空手）  F 顔アップ  W ワイヤー`;
+  $('info').innerHTML = `${W}×${H} ${SMOOTH ? 'グーロー' : 'フラット'} / ${fps} fps / 描画 ${ms.toFixed(1)} ms / ${polyCount()} ポリゴン<br>1〜${MOVES.length} 振り付け  0 おまかせ  スペース タップ  R 解像度  G 陰影  S 角数  K 皮  C 服  H 袴  B 種目（ダンス・ボクシング・空手）  F 顔アップ  J 頭 新/旧  W ワイヤー`;
   requestAnimationFrame(frame);
 }
 refreshButtons();
