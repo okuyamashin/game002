@@ -42,6 +42,8 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 #panel{flex:none;background:#110f22;border-top:1px solid #2a2550;padding:10px 12px;display:flex;justify-content:center}
 #go{font:900 clamp(16px,2.4vw,24px) system-ui,sans-serif;color:#fff;background:#e0287a;border:2px solid #ff7fb8;border-radius:12px;padding:12px 0;width:min(520px,90%);cursor:pointer}
 #go:active{transform:translateY(2px)}
+#snd{margin-left:10px;font:700 clamp(12px,1.6vw,15px) system-ui,sans-serif;color:#fff;background:#221d44;border:1px solid #3d3670;border-radius:12px;padding:0 14px;cursor:pointer;white-space:nowrap}
+#snd.off{color:#999;background:#16132c}
 </style>
 </head>
 <body>
@@ -54,7 +56,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
     <div id="big"></div>
     <div id="rules"></div>
   </div></div>
-  <div id="panel"><button id="go">技を出す（スペース）</button></div>
+  <div id="panel"><button id="go">技を出す（スペース）</button><button id="snd" title="音のあり・なし（M）"></button></div>
 </div>
 <!-- 人形のエンジン（形・骨格・振り付け・布・描画）は dance.html・duo.html と共有 -->
 <script src="doll.js"></script>
@@ -197,6 +199,8 @@ function press(fi) {
 function attack(fi, id, vs) {
   const m = MOVES_G[id], t0 = S.beat;
   setAct(fi, { kind: 'atk', id, m, t0, hitAt: t0 + m.hitAt, end: t0 + m.end + 0.25, done: false, vs });
+  SFX.swing(m.part[0] === '足');
+  if (m.step > 0.15) SFX.step(0.75 * m.hitAt * 60 / BPM);       // 踏み込む技は、当たる少し前に床を踏む
   const o = other(fi);
   if (!o.act && !o.fall) startBlock(o, fi.act);
   if (fi === YOU) cpuSees(fi.act);
@@ -206,6 +210,70 @@ function startBlock(fi, atk) {
   setAct(fi, { kind: 'block', type: atk.m.block, t0: atk.hitAt - 0.6, end: atk.hitAt + 1.15, against: atk }, 0.12);
 }
 function flinch(fi) { setAct(fi, { kind: 'flinch', t0: S.beat, end: S.beat + 0.7 }, 0.06); }
+
+// ---------- 効果音（Web Audio でその場で作る。音のファイルは使わない） ----------
+// 音のあり・なしはボタンと M キーで切り替え、ブラウザに覚えておく。
+// スマホは最初に画面を押すまで音が出せないので、ボタンを押したときに音の準備をする
+const SFX = (() => {
+  let ac = null, out = null, wet = null, noise = null;
+  let on = localStorage.getItem('kumite-sound') !== 'off';
+  function init() {
+    if (ac) { if (ac.state === 'suspended') ac.resume(); return true; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    ac = new AC();
+    out = ac.createGain(); out.gain.value = on ? 0.8 : 0; out.connect(ac.destination);
+    // 道場の響き：雑音が指数で消えていく残響
+    const len = ac.sampleRate * 1.4, ir = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+    const conv = ac.createConvolver(); conv.buffer = ir;
+    wet = ac.createGain(); wet.gain.value = 0.35; wet.connect(conv); conv.connect(out);
+    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    return true;
+  }
+  const ready = () => ac && on;
+  // 雑音を、フィルターと音量の山をつけて鳴らす
+  function burst(at, dur, { type = 'bandpass', f0 = 1000, f1 = f0, q = 1, vol = 0.5, rev = 0 }) {
+    const src = ac.createBufferSource(); src.buffer = noise;
+    const fl = ac.createBiquadFilter(); fl.type = type; fl.Q.value = q;
+    fl.frequency.setValueAtTime(f0, at); fl.frequency.exponentialRampToValueAtTime(f1, at + dur);
+    const g = ac.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + Math.min(0.012, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    src.connect(fl); fl.connect(g); g.connect(out); if (rev) { const r = ac.createGain(); r.gain.value = rev; g.connect(r); r.connect(wet); }
+    src.start(at, Math.random() * 0.5, dur + 0.05);
+  }
+  // 音の高さが下がっていく短い音（打撃の「ドン」）
+  function thump(at, dur, { f0 = 120, f1 = 50, vol = 0.8, type = 'sine', rev = 0 }) {
+    const o = ac.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + dur);
+    const g = ac.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g); g.connect(out); if (rev) { const r = ac.createGain(); r.gain.value = rev; g.connect(r); r.connect(wet); }
+    o.start(at); o.stop(at + dur + 0.02);
+  }
+  const now = (delay = 0) => ac.currentTime + delay;
+  return {
+    unlock: init,
+    get on() { return on; },
+    toggle() {
+      on = !on; localStorage.setItem('kumite-sound', on ? 'on' : 'off');
+      if (on) init();
+      if (out) out.gain.setTargetAtTime(on ? 0.8 : 0, ac.currentTime, 0.02);
+      return on;
+    },
+    // 技を出す：袖が空を切る「バサッ」。蹴りは低め
+    swing(kick) { if (!ready()) return; const t = now(); burst(t, kick ? 0.22 : 0.16, { f0: kick ? 900 : 1800, f1: kick ? 350 : 600, q: 0.8, vol: 0.35 }); },
+    // 踏み込み：板の床を踏む「ドン」（delay 秒あとに）
+    step(delay) { if (!ready()) return; const t = now(delay); thump(t, 0.12, { f0: 95, f1: 55, vol: 0.55, rev: 0.4 }); burst(t, 0.06, { type: 'lowpass', f0: 900, f1: 300, vol: 0.25 }); },
+    // 受け：腕と腕が当たる、乾いた「パシッ」
+    block() { if (!ready()) return; const t = now(); burst(t, 0.05, { type: 'highpass', f0: 1800, f1: 1200, vol: 0.5, rev: 0.25 }); thump(t, 0.06, { f0: 700, f1: 350, vol: 0.25, type: 'triangle' }); },
+    // ヒット：胴に入る、鈍い「ドスッ」
+    hit() { if (!ready()) return; const t = now(); thump(t, 0.16, { f0: 140, f1: 55, vol: 0.85, rev: 0.3 }); burst(t, 0.1, { type: 'lowpass', f0: 1400, f1: 300, vol: 0.45 }); },
+    // クリーンヒット：強い打撃に、乾いた割れる音と、道場に響く残響
+    clean() { if (!ready()) return; const t = now(); thump(t, 0.3, { f0: 170, f1: 45, vol: 1, rev: 0.9 }); burst(t, 0.08, { type: 'highpass', f0: 2500, f1: 1500, vol: 0.6, rev: 0.8 }); burst(t, 0.18, { type: 'lowpass', f0: 2000, f1: 250, vol: 0.6, rev: 0.6 }); },
+    // 倒れる：背中から床に落ちる「ドサッ」（delay 秒あとに）
+    fall(delay) { if (!ready()) return; const t = now(delay); thump(t, 0.28, { f0: 85, f1: 38, vol: 1, rev: 0.7 }); burst(t, 0.25, { type: 'lowpass', f0: 700, f1: 120, vol: 0.6, rev: 0.5 }); },
+  };
+})();
 
 // ---------- 当たる瞬間 ----------
 function resolve(X) {
@@ -234,11 +302,13 @@ function resolve(X) {
   if (!b || b.kind !== 'block' || b.against !== a) startBlock(Y, a);
   Y.blocks++;
   flash(Y, '受け');
+  SFX.block();
   if (Y.blocks >= RULE.blocks) { pop(X, '受けきれない', `受け ${RULE.blocks} 回`); finish(X, Y, 0.7); }
   else if (X === YOU) cpuCounter(a);
 }
 function hit(Y, clean) {
-  if (clean) { Y.hits = RULE.hits; finish(other(Y), Y, 1.2); return; }
+  if (clean) { SFX.clean(); Y.hits = RULE.hits; finish(other(Y), Y, 1.2); return; }
+  SFX.hit();
   Y.hits++;
   if (Y.hits >= RULE.hits) finish(other(Y), Y, 0.9);
   else flinch(Y);
@@ -306,6 +376,7 @@ function knock(fi, dist) {
   if (fi.fall) return;
   fi.fall = { t0: S.time, dist, o0: fi.last || clonePose(idleOut(S.beat)) };
   fi.act = null; fi.mix = null; fi.pending = null;
+  SFX.fall(FALL.down);                                           // 背中が床に着くころ
 }
 
 // ---------- 一人の、いまの姿勢 ----------
@@ -401,6 +472,7 @@ function start() {
   S.phase = 'fight'; S.winner = null;
 }
 function button() {
+  SFX.unlock();
   if (S.phase === 'title') start();
   else if (S.phase === 'over') { if (S.time - S.overAt > 1.2) start(); }
   else press(YOU);
@@ -522,7 +594,14 @@ function render(dt) {
 // ---------- 操作：ボタン1つ（スペース・エンター・画面を押す） ----------
 $('go').addEventListener('pointerdown', e => { e.preventDefault(); button(); });
 cv.addEventListener('pointerdown', e => { e.preventDefault(); button(); });
-addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); button(); } });
+addEventListener('keydown', e => {
+  if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); button(); }
+  if (e.key.toLowerCase() === 'm' && !e.repeat) { SFX.toggle(); showSnd(); }
+});
+// 音のあり・なし
+const showSnd = () => { $('snd').textContent = SFX.on ? '音：あり' : '音：なし'; $('snd').classList.toggle('off', !SFX.on); };
+$('snd').addEventListener('pointerdown', e => { e.preventDefault(); SFX.toggle(); showSnd(); $('snd').blur(); });
+showSnd();
 
 // ---------- 画面の大きさ ----------
 // 横長：1280×960（4:3）。縦長（スマホを縦に持つ）：幅 720 で画面と同じ縦横比に描き直し、カメラを引いて二人を横いっぱいに、
