@@ -279,8 +279,7 @@ function ringStack(rings, ef, eb) {
 // BASE_* が標準の体。体型のつまみで作り直したものが *_PROF / *_PTS に入る
 const BASE_PELVIS = [[0.12, -0.1], [0.165, 0.0], [0.15, 0.1]];
 const BASE_SPINE  = [[0.135, 0], [0.145, 0.25]];
-const BASE_CHEST  = [[0.145, 0], [0.19, 0.12], [0.195, 0.2], [0.15, 0.27], [0.075, 0.315]];
-let PELVIS_PROF = BASE_PELVIS, SPINE_PROF = BASE_SPINE, CHEST_PROF = BASE_CHEST;
+let PELVIS_PROF = BASE_PELVIS, SPINE_PROF = BASE_SPINE;   // 胸は CHEST_PLATES（下の「胸当て」）
 const latheSeg = (prof, n, o) => lathe(crResample(prof, SEG), n * SEG, o);
 
 function buildModel(p) {
@@ -314,7 +313,7 @@ function buildModel(p) {
   const parts = {
     pelvis: [[L(PELVIS_PROF, 8, { sz: BF.sz.pelvis }), p.under]],       // 裸の体：腰は下着だけ
     spine: [[L(SPINE_PROF, 8, { sz: BF.sz.spine }), p.skin]],
-    chest: [[L(CHEST_PROF, 8, { sz: BF.sz.chest }), p.skin], ...braParts(p.under)],   // 女性寄りなら、胸を覆うスポーツブラ型の下着   // 肩から首へ下りる傾斜
+    chest: [[chestTris(), p.skin], ...braParts(p.under)],   // 女性寄りなら、胸を覆うスポーツブラ型の下着   // 肩から首へ下りる傾斜
     neck:  [[L(limb([[0.05, -0.02], [0.048, 0.1]], BF.gNeck), 6), p.skin]],
     head:  [[ringStack(HEAD_RINGS, 3, 2.2), p.skin], [ringStack(BF.sx >= 0.5 ? HAIR_BOB.concat(HAIR_RINGS) : HAIR_RINGS, 2.5, 2.2), p.hair],
             [orient([[0,1,2],[0,2,3],[0,3,1],[1,3,2]].map(f => f.flatMap(i => NOSE.slice(i * 3, i * 3 + 3)))), p.skin],
@@ -1592,32 +1591,123 @@ function bodyFactors(B) {
 }
 const limb = (pts, g, off = 0) => pts.map(([r, y]) => [r * g(y + off), y * BF.ht]);
 const chestW = y => BF.wLow + (BF.wTop - BF.wLow) * sstep(0.35, 0.8, y / 0.315);   // 胸の横幅：下から肩へ
+// ---------- 胸当て：胸を、交換できる「板」として作る ----------
+// 甲冑の胸当てにならい、高さごとに [y, 半幅, 前の厚み, 後ろの厚み, 角張り] で断面を決める。
+// 1つの楕円を回す回転体と違い、前後の厚みを別に持てるので、首の付け根は薄く（喉が見える）、
+// 肩へは僧帽筋のように平たく下り、胸は前へ張り出せる。角張り 2 = 楕円、大きいほど四角に近い
+const CHEST_PLATES = {
+  male: {
+    rows: [[0.00, 0.145, 0.088, 0.088, 2.3],
+           [0.06, 0.165, 0.098, 0.090, 2.4],
+           [0.09, 0.176, 0.104, 0.092, 2.45],
+           [0.12, 0.185, 0.110, 0.094, 2.5],
+           [0.145, 0.189, 0.111, 0.094, 2.5],
+           [0.17, 0.192, 0.112, 0.094, 2.5],                   // 乳首の高さ。胸がいちばん厚い
+           [0.21, 0.186, 0.100, 0.090, 2.4],
+           [0.24, 0.165, 0.078, 0.082, 2.3],                   // 鎖骨。ここから上は前が急に薄くなる
+           [0.265, 0.125, 0.056, 0.068, 2.2],                  // 肩へ下りる面（喉当てが覆うところ）
+           [0.285, 0.080, 0.046, 0.055, 2.1],
+           [0.30, 0.052, 0.042, 0.045, 2.0]],                  // 首の付け根（首の筒の中に隠れる）
+    // 胸筋：左右に1つずつの浅いふくらみ。上はなだらか、下の縁ははっきり
+    pec: { x: 0.075, y: 0.165, sx: 0.05, up: 0.055, down: 0.022, a: 0.01 },
+  },
+  // 女性：胸郭は少し細く薄く、首の付け根と肩へ下りる面もひとまわり細い。高さの段は男性と同じ（混ぜられるように）
+  female: {
+    rows: [[0.00, 0.140, 0.082, 0.084, 2.3],
+           [0.06, 0.155, 0.088, 0.086, 2.35],
+           [0.09, 0.162, 0.091, 0.087, 2.4],                   // 胸のふくらみの付け根（下の縁）
+           [0.12, 0.168, 0.094, 0.088, 2.4],
+           [0.145, 0.170, 0.094, 0.088, 2.4],                  // ふくらみのいちばん前
+           [0.17, 0.172, 0.094, 0.088, 2.4],
+           [0.21, 0.168, 0.086, 0.085, 2.3],
+           [0.24, 0.150, 0.068, 0.076, 2.2],
+           [0.265, 0.112, 0.050, 0.062, 2.1],
+           [0.285, 0.072, 0.040, 0.050, 2.0],
+           [0.30, 0.046, 0.036, 0.040, 2.0]],
+    // 胸のふくらみ：胸筋の上に左右1つずつ。上は鎖骨の下からなだらかに、下は丸く、付け根（下の縁）ははっきり。
+    // 大きさは体型の bust で決まる
+    bust: { x: 0.085, y: 0.145, sx: 0.052, up: 0.08, down: 0.045, a: 0.11 },
+  },
+};
+// 男⇔女のつまみ wf（0 = 男、1 = 女）で、男女の胸当てを混ぜる。胸筋は男性、胸のふくらみは女性のものを使う
+function blendPlates(A, B, wf) {
+  return { rows: A.rows.map((r, i) => r.map((v, j) => v + (B.rows[i][j] - v) * wf)), pec: A.pec, bust: B.bust };
+}
+let CHEST_PLATE = CHEST_PLATES.male;
+// 体型に合わせた断面の並び。o.dr = 外へ膨らませる量（服の厚み）、o.dz = 前後だけさらに足す量、o.dy = 上下に伸ばす量
+function plateRows(def, o = {}) {
+  const dr = o.dr || 0, dz = o.dz || 0, dy = o.dy || 0, ht = BF.ht;
+  const raw = def.rows.map(([y, w, zf, zb, p], i, a) => {
+    const k = chestW(y), d = BF.dCh * k / BF.wLow;
+    return [y * ht + (i === 0 ? -dy : i === a.length - 1 ? dy : 0), w * k + dr, zf * d + dr + dz, zb * d + dr + dz, p];
+  });
+  if (SEG === 1) return raw;
+  const out = [];                                             // 角数を上げたら、縦も曲線で細かくする
+  for (let i = 0; i < raw.length - 1; i++) {
+    const p0 = raw[Math.max(0, i - 1)], p1 = raw[i], p2 = raw[i + 1], p3 = raw[Math.min(raw.length - 1, i + 2)];
+    for (let s = 0; s < SEG; s++) {
+      const t = s / SEG, t2 = t * t, t3 = t2 * t;
+      out.push(p1.map((_, j) => 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3)));
+    }
+  }
+  out.push(raw[raw.length - 1]);
+  return out;
+}
+// 胸筋のふくらみ（前へ足す量）。服の上では pk 倍
+function pecAt(def, x, y, pk = 1) {
+  const P = def.pec; if (!P) return 0;
+  const a = P.a * (0.6 + BF.m) * (1 - 0.8 * Math.min(1, BF.sx)) * pk, yy = y / BF.ht - P.y;
+  return a * Math.exp(-(((Math.abs(x) / BF.wLow - P.x) / P.sx) ** 2) - (yy / (yy > 0 ? P.up : P.down)) ** 2);
+}
+// 胸のふくらみ（前へ足す量）。bridge = 服や下着のように、左右の間を張って覆う（谷間を埋める）
+function bustAt(def, x, y, bridge) {
+  const P = def.bust; if (!P || !BF.bust) return 0;
+  const yy = y / BF.ht - P.y, ax = Math.abs(x) / BF.wLow, dx = bridge ? Math.max(0, ax - P.x) : ax - P.x;
+  const v = yy > 0 ? (yy / P.up) ** 2 : (yy / P.down) ** 4;   // 上はなだらか、下は丸く張ってから付け根で急に落ちる
+  return P.a * BF.bust * BF.sc * Math.exp(-((dx / P.sx) ** 2) - v);
+}
+const spow = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+// 前の面に足すふくらみ（胸筋と胸）。s = 断面の前向きの度合い（横では 0 にして、縁をなめらかに）
+const frontBump = (def, x, y, o, s) => (pecAt(def, x, y, o.pk == null ? 1 : o.pk) + bustAt(def, x, y, o.bridge)) * s;
+// 断面の1点：角度 t（前 = +z）
+function platePoint(def, r, t, o) {
+  const [y, w, zf, zb, p] = r, e = 2 / p, c = Math.cos(t), s = Math.sin(t), x = w * spow(c, e);
+  return [x, y, (s > 0 ? zf : zb) * spow(s, e) + (s > 0 ? frontBump(def, x, y, o, s) : 0)];
+}
+const rowAt = (rows, y) => {                                  // 高さ y の断面（間は直線で補う）
+  if (y <= rows[0][0]) return rows[0];
+  for (let i = 0; i < rows.length - 1; i++) if (y <= rows[i + 1][0]) {
+    const a = rows[i], b = rows[i + 1], t = (y - a[0]) / (b[0] - a[0]);
+    return a.map((v, j) => v + (b[j] - v) * t);
+  }
+  return rows[rows.length - 1];
+};
+// 胸当ての三角形。o.y0/o.y1 を渡すと、その高さの帯だけ（下着の帯など）
+function chestTris(o = {}) {
+  const def = CHEST_PLATE, n = 12 * SEG, ph = Math.PI / n;
+  let rows = plateRows(def, o);
+  if (o.y0 != null) { const ys = [0, 1, 2, 3, 4].map(i => o.y0 + (o.y1 - o.y0) * i / 4); rows = ys.map(y => [y, ...rowAt(rows, y).slice(1)]); }
+  const ring = rows.map(r => { const a = []; for (let k = 0; k < n; k++) a.push(platePoint(def, r, ph + k * TAU / n, o)); return a; });
+  const T = [], q = (a, b, c) => T.push([...a, ...b, ...c]);
+  for (let i = 0; i < ring.length - 1; i++) for (let k = 0; k < n; k++) {
+    const a = ring[i][k], b = ring[i][(k + 1) % n], c = ring[i + 1][(k + 1) % n], d = ring[i + 1][k];
+    q(a, b, c); q(a, c, d);
+  }
+  for (const i of [0, ring.length - 1]) { const ctr = [0, rows[i][0], 0]; for (let k = 0; k < n; k++) q(ctr, ring[i][k], ring[i][(k + 1) % n]); }
+  return orient(T);
+}
+// 胸当ての前の面の高さ z（横 x、高さ y）。襟や胸のふくらみを前面に沿わせる用
+function chestFront(x, y, o = {}) {
+  const def = CHEST_PLATE, [, w, zf, , p] = rowAt(plateRows(def, o), y), e = 2 / p;
+  const c = Math.min(0.999, Math.abs(x) / w) ** (1 / e), s = Math.sqrt(1 - c * c);
+  return zf * s ** e + frontBump(def, x, y, o, s);
+}
 const scaleTris = (tris, k) => tris.map(t => t.map(v => v * k));
-// 胸のふくらみ（女性）：服や下着は左右の間を張って覆うので、左右をつないだ1つの平たい楕円体にする。
-// 胸の中に半分ほど沈めて、縁がなだらかに胸へ溶け込むようにする。dr = 服の厚み
-function bustShape(dr) {
-  const b = BF.bust, y = 0.16 * BF.ht, zf = PROF_R(CHEST_PROF, y) * BF.sz.chest;
-  return { y, rx: (0.072 + 0.05 * (0.6 + 0.4 * b)) * BF.wLow + dr, ry: 0.06 * (0.6 + 0.4 * b) * BF.ht + dr,
-           rz: (0.05 * b + 0.012) * BF.sc + dr * 0.6, oz: zf - 0.022 };
-}
-function bustParts(dr) {
-  if (!BF.bust) return [];
-  const { y, rx, ry, rz, oz } = bustShape(dr), prof = [];
-  for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI; prof.push([Math.sin(a), -Math.cos(a) * ry]); }
-  return [lathe(crResample(prof, SEG), 10 * SEG, { sx: rx, sz: rz, oy: y, oz })];
-}
-// 裸のときの胸の下着：胸の周りをぐるっと覆う帯と、ふくらみ（体より少しだけ大きい）
+// 裸のときの胸の下着：胸を左右の間ごと覆う帯（胸当てを少しだけ膨らませ、高さを切ったもの）
 function braParts(col) {
   if (!BF.bust) return [];
-  const y0 = 0.075 * BF.ht, y1 = 0.235 * BF.ht, band = [];
-  for (let i = 0; i <= 4; i++) { const y = y0 + (y1 - y0) * i / 4; band.push([PROF_R(CHEST_PROF, y) + 0.005, y]); }
-  return [[latheSeg(band, 8, { sz: BF.sz.chest + 0.006 }), col], ...bustParts(0.006).map(t => [t, col])];
-}
-// 胸のふくらみの表面の高さ（襟を上に沿わせる用）
-function bustZ(x, y, dr) {
-  if (!BF.bust) return -9;
-  const { y: cy, rx, ry, rz, oz } = bustShape(dr), u = 1 - (x / rx) ** 2 - ((y - cy) / ry) ** 2;
-  return u > 0 ? oz + rz * Math.sqrt(u) : -9;
+  const y0 = 0.075 * BF.ht, y1 = 0.235 * BF.ht;
+  return [[chestTris({ dr: 0.005, dz: 0.001, y0, y1, pk: 0, bridge: true }), col]];
 }
 // 断面の折れ線 [[r, y], ...] の高さ y での半径
 const PROF_R = (prof, y) => { for (let i = 0; i < prof.length - 1; i++) if (y <= prof[i + 1][1]) { const [r0, y0] = prof[i], [r1, y1] = prof[i + 1]; return r0 + (r1 - r0) * clamp((y - y0) / (y1 - y0), 0, 1); } return prof[prof.length - 1][0]; };
@@ -1639,7 +1729,7 @@ function applyBody(B) {
   // 断面
   PELVIS_PROF = BASE_PELVIS.map(([r, y]) => [r * F.wP, y * ht]);
   SPINE_PROF = BASE_SPINE.map(([r, y]) => [r * F.wSp, y * ht]);
-  CHEST_PROF = BASE_CHEST.map(([r, y]) => [r * chestW(y), y * ht]);
+  CHEST_PLATE = blendPlates(CHEST_PLATES.male, CHEST_PLATES.female, clamp(F.sx, 0, 1));
   ARM_PTS = limb(BASE_ARM, F.gArm); SLEEVE_PTS = limb(BASE_SLEEVE, F.gArm); GI_SLEEVE_PTS = limb(BASE_GI_SLEEVE, F.gArm);
   LEG_PTS = limb(BASE_LEG, F.gLeg); PANTS_PTS = limb(BASE_PANTS, F.gLeg);
   NECK_PTS = limb(BASE_NECK, F.gNeck);
@@ -1786,11 +1876,10 @@ const BASE_GI_SLEEVE = [[0.022, 0.1], [0.058, 0.09], [0.078, 0.06], [0.086, 0.01
 let SLEEVE_PTS = BASE_SLEEVE, PANTS_PTS = BASE_PANTS, GI_SLEEVE_PTS = BASE_GI_SLEEVE;
 // 道着の襟：首の後ろから胸の前で左前に重なる帯（胸の表面に沿った細い板を2枚、斜めに）
 function collar() {
-  const prof = grow(CHEST_PROF, 0.02, 0.008), szc = BF.sz.chest + 0.06, k = BF.wLow, h = BF.ht;
-  const R = y => PROF_R(prof, y);
+  const k = BF.wLow, h = BF.ht, GI = { dr: 0.02, dz: 0.012, pk: 0.3, bridge: true };
   const band = (x0, y0, x1, y1, w, lift) => {
     x0 *= k; x1 *= k; y0 *= h; y1 *= h;
-    const n = 8, T = [], at = (x, y) => [x, y, Math.max(Math.sqrt(Math.max(0, R(y) ** 2 - x * x)) * szc, bustZ(x, y, 0.02)) + lift];   // 胸の前面に沿わせる
+    const n = 8, T = [], at = (x, y) => [x, y, chestFront(x, y, GI) + lift];   // 胸の前面に沿わせる
     for (let i = 0; i < n; i++) {
       const t0 = i / n, t1 = (i + 1) / n, xa = x0 + (x1 - x0) * t0, ya = y0 + (y1 - y0) * t0, xb = x0 + (x1 - x0) * t1, yb = y0 + (y1 - y0) * t1;
       const A = at(xa - w, ya), B = at(xa + w, ya), C = at(xb + w, yb), D = at(xb - w, yb);
@@ -1820,7 +1909,7 @@ function buildClothes(p) {
       ['pelvis', rig([[latheSeg(grow(PELVIS_PROF, 0.012, 0.012), 8, { sz: Z.pelvis + 0.02 }), pants],
                       [latheSeg([[0.184 * BF.wP, 0.04 * BF.ht], [0.186 * BF.wP, 0.095 * BF.ht]], 8, { sz: Z.pelvis + 0.03 }), p.belt]])],   // ズボンの腰と、腰の形に沿うベルト
       ['spine',  rig([[latheSeg(grow(SPINE_PROF, 0.012, 0.02), 8, { sz: Z.spine + 0.02 }), shirt]])],
-      ['chest',  rig([[latheSeg(grow(CHEST_PROF, 0.011, 0.008), 8, { sz: Z.chest + 0.02 }), shirt], ...bustParts(0.011).map(t => [t, shirt])])],
+      ['chest',  rig([[chestTris({ dr: 0.011, dz: 0.004, dy: 0.008, bridge: true }), shirt]])],
     ],
     tubes: [
       buildTube('armL', ARM_CTRL('L'), SLEEVE_PTS, shirt), buildTube('armR', ARM_CTRL('R'), SLEEVE_PTS, shirt),
@@ -1833,7 +1922,7 @@ function buildClothes(p) {
       rigid: [
         ['pelvis', rig([[latheSeg(grow(PELVIS_PROF, 0.012, 0.012), 8, { sz: Z.pelvis + 0.02 }), pants]])],
         ['spine',  rig([[latheSeg(grow(SPINE_PROF, 0.026, 0.02), 8, { sz: Z.spine + 0.06 }), p.gi]])],
-        ['chest',  rig([[latheSeg(grow(CHEST_PROF, 0.02, 0.008), 8, { sz: Z.chest + 0.06 }), p.gi], ...bustParts(0.02).map(t => [t, p.gi]),
+        ['chest',  rig([[chestTris({ dr: 0.02, dz: 0.012, dy: 0.008, pk: 0.3, bridge: true }), p.gi],
                         ...collar().map(q => [q, p.giEdge])])],
       ],
       tubes: [
