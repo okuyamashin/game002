@@ -983,6 +983,7 @@ const BOX_MOVES = [
 // 立ち方は「両足を床のどこに、どちら向きに置くか」で書き、脚の角度は逆に解く（逆運動学）。
 // 長さの単位は脚の長さ（股関節〜足首）。体型が変わってもそのまま使える
 const legLen = () => -(JOFF.shinL[1] + JOFF.footL[1]);
+const BALL_Z = 0.155;                                          // 足首から足指の付け根まで（前へ）。つま先立ちで床に着くところ
 const ANKLE_H = 0.07;                                          // 足を床に着けたときの足首の高さ（GROUND の半径）
 function eulerYXZ(R) { return [Math.asin(clamp(-R[6], -1, 1)), Math.atan2(R[2], R[10]), Math.atan2(R[4], R[5])]; }
 // 足首の位置（体の中心 root から見て、x 左・y 上・z 前）
@@ -1309,14 +1310,14 @@ function aimFoot(p, s, toe, sole) {                             // 足先 toe、
 // 蹴りの形は「太もも（股関節→膝）とすね（膝→足首）をどちらへ向けるか」で書く。
 // 向きを時刻ごとに並べてなめらかな曲線でつなぐので、膝は股関節のまわりを、足首は膝のまわりを弧を描いて動く（脚の長さは変わらない）。
 // lean = 上体全体の傾き [前(+)後ろ(-), 右へ(+)左へ(-)]。腰ごと倒し、頭は少し起こして目線を保つ
-const KF_FIELDS = ['d1', 'd2', 'toe', 'sole', 'sup', 'yaw', 'cy', 'lean', 'nk', 'lift', 'ext', 'drop'];
+const KF_FIELDS = ['d1', 'd2', 'toe', 'sole', 'sup', 'yaw', 'cy', 'lean', 'nk', 'lift', 'ext', 'drop', 'heel'];
 function floorKey(D) {                                          // 蹴り足が床にあるとき（立ち方のまま）の値
   if (D._fk && D._fk.bf === BF) return D._fk.v;
   const ks = D.ks, ss = ks === 'L' ? 'R' : 'L', p = N();
   boxTwist(p, D.yaw || 0, D.cy || 0);
   const drop = kStance(p, D.st), f = legFK(p, ks), sub = (a, b) => nrm([a[0] - b[0], a[1] - b[1], a[2] - b[2]]);
   const v = { d1: sub(f.k, f.h), d2: sub(f.a, f.k), ...footDirs(D.st[ks][2], D.st[ks][3] || 0), sup: D.st[ss][2], yaw: D.yaw || 0, cy: D.cy || 0,
-              lean: [0, 0], nk: [0, 0], lift: 0, ext: 0, drop, stop: true, thigh: p['thigh' + ks].slice(), shin: p['shin' + ks].slice() };
+              lean: [0, 0], nk: [0, 0], lift: 0, ext: 0, drop, heel: 0, stop: true, thigh: p['thigh' + ks].slice(), shin: p['shin' + ks].slice() };
   D._fk = { bf: BF, v }; return v;
 }
 // エルミート曲線：stop の付いた時刻（床・蹴り切り）では止まり、途中の時刻（抱え込み）は止まらずに通り抜ける
@@ -1374,19 +1375,26 @@ function kickMove(id, name, D) {
       }
     };
     solve();
-    for (let pass = 0; pass < 2 && K.lift > 0.01; pass++) {      // 重心を軸足の少し前へ寄せて、解き直す
+    // 軸足のかかとを heel だけ浮かせると、床に着くのは足指の付け根だけになる。
+    // 付け根（足首から前へ BALL_Z、足裏の高さ）が床に残るよう体を rise だけ持ち上げ、重心も付け根の上へ寄せる
+    const th = K.heel || 0, rise = BALL_Z * Math.sin(th) + ANKLE_H * Math.cos(th) - ANKLE_H;
+    const ball = BALL_Z * Math.cos(th) - ANKLE_H * Math.sin(th), b = Math.min(1, th / 0.3), td = footDirs(K.sup, 0).toe;
+    const aim = [b * td[0] * ball / L, (1 - b) * 0.04 + b * td[2] * ball / L];   // 重心を置く場所（軸足の足首から、脚の長さ単位）
+    const wt = Math.min(1, K.lift / 0.6);                        // 脚が床を離れる前に、重心を軸足へ移し終える
+    for (let pass = 0; pass < 2 && wt > 0.01; pass++) {          // 重心を軸足の上へ寄せて、解き直す
       const c = comRel(p);
-      r = [r[0] - K.lift * (r[0] + c[0]), r[1] - K.lift * (r[1] + c[1] - 0.04)];
+      r = [r[0] - wt * (r[0] + c[0] - aim[0]), r[1] - wt * (r[1] + c[1] - aim[1])];
       solve();
     }
     warm[ks] = { th: p['thigh' + ks].slice(), sh: p['shin' + ks].slice() };
-    plantFoot(p, ss, K.sup, 0);
+    plantFoot(p, ss, K.sup, th);
     aimFoot(p, ks, K.toe, K.sole);
-    return kOut(p, Object.assign({ x: -(S0[0] + r[0]) * L, z: -(S0[1] + r[1]) * L }, g || {}));
+    const o = Object.assign({ x: -(S0[0] + r[0]) * L, z: -(S0[1] + r[1]) * L }, g || {});
+    o.lift = (o.lift || 0) + rise;
+    return kOut(p, o);
   } };
 }
 // 腕の形
-const ARMS_GEDAN = (p) => { const G = ukeKF().gedan.end.L; setArm(p, 'L', G.L); setArm(p, 'R', G.R); };
 const ARMS_KUMITE = (p, e) => { KAMAE.kumite(p); p.armR = lerp3(p.armR, [0.25, 0.2, -0.25], e * 0.8); p.foreR = lerp3(p.foreR, [-1.3, 0, 0], e * 0.8); };
 const ARMS_YOKO = (p, e) => { setArm(p, 'R', HIKI('R')); setArm(p, 'L', lerpA(HIKI('L'), { arm: [-0.15, 0, 1.15], fore: [-0.25, 0, 0], hand: [0, -0.6, 0] }, e)); };
 const ARMS_HIZA = (p, e, K) => {                                // 相手の首をつかんで、膝に合わせて引き下ろす
@@ -1401,11 +1409,28 @@ const ZEN_H = { L: ST.zen.L, R: [ST.zen.R[0], ST.zen.R[1], ST.zen.R[2] - 0.35], 
 const kickKeys = (chamber, strike, T = { lift: 0.22, snap: 0.36, hold: 0.44, back: 0.6, down: 0.86 }) =>
   ['floor', { t: T.lift, lift: 1, ...chamber }, { t: T.snap, lift: 1, ext: 1, stop: true, ...strike }, { t: T.hold, lift: 1, ext: 1, stop: true, ...strike },
    { t: T.back, lift: 1, ...chamber }, { t: T.down, stop: true }, { t: 1, stop: true }];
-// 前蹴り：膝を前へ高く抱え（かかとはお尻の下）、膝から先を前上へ弾き出す。上体は少し後ろへ
-const MAE = { chamber: { d1: [0.03, 0.38, 1], d2: [0, -0.86, -0.5], toe: [0, 0.3, 1], sole: [0, -1, 0.3], yaw: -0.1, cy: -0.1, lean: [-0.12, 0] },
-              strike: { d1: [0.03, 0.32, 1], d2: [0.03, 0.34, 1], toe: [0, 1, 0.2], sole: [0, -0.2, 1], yaw: 0.05, cy: 0, lean: [-0.3, 0] } };
+// 前蹴り（蹴上げ・後ろ足）：膝を胸の前まで上げ、かかとをお尻の下に残してから、膝を高いまま足先を上へ弾く。
+// 軸足はかかとを浮かせ、上体は後ろへ倒して釣り合う。右は引き手、左はみぞおちの前
+const ARMS_MAE = (p) => {
+  setArm(p, 'R', HIKI('R'));                                    // 蹴る側は腰へ引く
+  setArm(p, 'L', { arm: [-1.2, -0.12, 0.28], fore: [-1.05, 0, 0], hand: [0, -0.25, 0] });   // 反対の手はみぞおちの前
+};
+// 抱え込みの足は、すねに対して直角（足指を反らせて中足を出す用意）。足の甲が前、足裏が下を向く
+const MAE = {
+  chamber: { stop: true, d1: [0, 0.97, 0.24], d2: [0, -0.9, -0.44], toe: [0, -0.44, 0.9], sole: [0, -0.9, -0.44], yaw: -0.12, cy: -0.1, lean: [-0.22, 0], heel: 0.45 },
+  strike:  { d1: [0, 0.9, 0.44], d2: [0, 0.72, 0.7], toe: [0, 1, 0.12], sole: [0, -0.08, 1], yaw: 0.02, cy: 0, lean: [-0.42, 0], heel: 0.6 },
+  // 床と抱え込みの間：膝を曲げてすねを後ろへたたみながら、太ももを前へ。脚を伸ばしたまま振ると、足先が床の下を通ってしまう
+  pass:    { lift: 0.85, d1: [0, -0.5, 0.87], d2: [0, -0.8, -0.6], toe: [0, -0.7, 0.7], sole: [0, -0.7, -0.7], yaw: -0.2, cy: -0.2, lean: [-0.1, 0], heel: 0.25 },
+};
+// 蹴り出す前：太ももはそのままで膝を曲げ、かかとを床から離す（そのあいだに重心を軸足へ移す）
+MAE.bend = { lift: 0.5, d2: [0, -0.6, -0.8], toe: [0, -0.3, 0.95], sole: [0, -0.95, -0.3], heel: 0.1 };
+// 床 → かかとを離す → たたむ → 抱え込み（止める）→ 蹴り出し（止める）→ 止め → 抱え込み → たたむ → かかとを離す → 床
+const maeKeys = (T) => ['floor', { t: T.bend, ...MAE.bend }, { t: T.pass, ...MAE.pass }, { t: T.lift, lift: 1, ...MAE.chamber },
+  { t: T.snap, lift: 1, ext: 1, stop: true, ...MAE.strike }, { t: T.hold, lift: 1, ext: 1, stop: true, ...MAE.strike },
+  { t: T.back, lift: 1, ...MAE.chamber }, { t: T.pass2, ...MAE.pass }, { t: T.bend2, ...MAE.bend }, { t: T.down, stop: true }, { t: 1, stop: true }];
 const KICKS = {
-  mae: { st: ST.zen, ks: 'R', yaw: -0.3, cy: -0.3, arms: ARMS_GEDAN, keys: kickKeys(MAE.chamber, MAE.strike) },
+  mae: { st: ST.zen, ks: 'R', yaw: -0.3, cy: -0.3, arms: ARMS_MAE,
+    keys: maeKeys({ bend: 0.07, pass: 0.16, lift: 0.30, snap: 0.48, hold: 0.58, back: 0.76, pass2: 0.85, bend2: 0.91, down: 0.97 }) },
   // 回し蹴り：膝を前へ抱え上げながら軸足のかかとを相手へ回し、腰を返して太ももを横に寝かせる（膝は相手を指す）。
   // そこから膝下を水平に振り抜き、足の甲で当てる。上体は蹴り足と反対側へ大きく倒して釣り合う
   mawashi: { st: ST.kumite, ks: 'R', yaw: -0.55, cy: -0.6, arms: (p, e, K) => ARMS_KUMITE(p, K.ext),
@@ -1447,7 +1472,7 @@ const KICKS = {
     keys: [{ t: 0, lift: 1, stop: true, d1: [-0.65, -0.5, 0.55], d2: [0.85, -0.35, -0.4], toe: [0.5, -0.7, -0.3], sole: [0.3, 0.4, -0.85] },
            { t: 1, lift: 1, stop: true, d1: [-0.65, -0.5, 0.55], d2: [0.85, -0.35, -0.4], toe: [0.5, -0.7, -0.3], sole: [0.3, 0.4, -0.85] }] },
   maeH: { st: ZEN_H, ks: 'R', yaw: -0.5, cy: -0.55, beats: 4, arms: (p) => { setArm(p, 'L', TSUKI('L', LV.chudan, -0.55)); setArm(p, 'R', HIKI('R')); },
-          keys: kickKeys(MAE.chamber, MAE.strike) },
+          keys: maeKeys({ bend: 0.05, pass: 0.12, lift: 0.22, snap: 0.36, hold: 0.44, back: 0.6, pass2: 0.71, bend2: 0.78, down: 0.86 }) },
 };
 const KICK_MOVES = Object.fromEntries(Object.entries(KICKS).map(([k, D]) => [k, kickMove('kick_' + k, k, D)]));
 // 前蹴り→逆突き：蹴った足を元へ戻し、すぐ腰を切り返して逆突き
