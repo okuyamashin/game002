@@ -10,13 +10,21 @@ function createBoard3D(canvas,input){
   renderer.autoClear=false;
   const camera=new T.PerspectiveCamera(26,1,5,4000);
   const scene=new T.Scene(),traffic=new T.Scene();
+  // Lights follow the theme: a cool sky over the navy board, plain daylight on paper.
+  const skies=[],suns=[];
   for(const space of [scene,traffic]){
-    space.add(new T.HemisphereLight(0xd6eeff,0x3a3880,1.15));
-    for(const [color,power,pos] of [[0xfffaff,3,[-4,8,3]],[0x41caff,2.7,[1,3,-5]],[0x9982ff,1.2,[5,-1,1]]]){
-      const light=new T.DirectionalLight(color,power);
-      light.position.set(...pos);space.add(light);
+    const sky=new T.HemisphereLight();space.add(sky);skies.push(sky);
+    for(const pos of [[-4,8,3],[1,3,-5],[5,-1,1]]){
+      const light=new T.DirectionalLight();
+      light.position.set(...pos);space.add(light);suns.push(light);
     }
   }
+  function lightUp(){
+    const S=theme.scene;
+    for(const sky of skies){sky.color.set(S.sky);sky.groundColor.set(S.ground);sky.intensity=S.skyPower}
+    suns.forEach((light,i)=>{const [c,power]=S.lamps[i%3];light.color.set(c);light.intensity=power});
+  }
+  lightUp();
 
   // Each waypoint has its own elevation. The same segment fraction drives both views.
   const nodes=path.map(([x,y],i)=>V((x-380)*1.14,[48,-60,68,-33,49,-62,32][i],(y-200)*.92));
@@ -132,6 +140,7 @@ function createBoard3D(canvas,input){
   // Grazing angles reflect more light, leaving the centre of the tube clear.
   const glass=new T.ShaderMaterial({
     transparent:true,depthWrite:false,
+    uniforms:{base:{value:new T.Vector3()},rim:{value:new T.Vector3()},alpha:{value:1}},
     vertexShader:`
       varying vec3 n,v;
       void main(){
@@ -141,14 +150,16 @@ function createBoard3D(canvas,input){
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader:`
+      uniform vec3 base,rim;
+      uniform float alpha;
       varying vec3 n,v;
       void main(){
         vec3 N=normalize(n);
         float f=pow(1.-abs(dot(N,normalize(v))),1.7);
         float band=pow(max(0.,dot(N,normalize(vec3(-.4,.9,.55)))),12.);
         float stripe=pow(max(0.,1.-abs(dot(N,normalize(v))-.55)),48.);
-        gl_FragColor=vec4(mix(vec3(.12,.52,.91),vec3(.86,1.,1.),f+.5*band+.4*stripe),
-          .12+.78*f+.38*band+.32*stripe);
+        gl_FragColor=vec4(mix(base,rim,clamp(f+.5*band+.4*stripe,0.,1.)),
+          alpha*(.12+.78*f+.38*band+.32*stripe));
       }`
   });
   const crystal=new T.MeshPhongMaterial({transparent:true,opacity:.3,depthWrite:false,flatShading:true,shininess:40,specular:0x2f5a8c});
@@ -157,6 +168,7 @@ function createBoard3D(canvas,input){
   // so the curve of each cushion reads as a rim of light and a glossy highlight.
   const film=new T.ShaderMaterial({
     transparent:true,depthWrite:false,
+    uniforms:{rim:{value:new T.Vector3()},gain:{value:1},alpha:{value:1}},
     vertexShader:`
       varying vec3 n,v,c;
       void main(){
@@ -170,12 +182,14 @@ function createBoard3D(canvas,input){
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader:`
+      uniform vec3 rim;
+      uniform float gain,alpha;
       varying vec3 n,v,c;
       void main(){
         vec3 N=normalize(n),E=normalize(v);
         float f=pow(1.-abs(dot(N,E)),2.2);
         float gloss=pow(max(0.,dot(N,normalize(E+normalize(vec3(-.4,.9,.55))))),60.);
-        gl_FragColor=vec4(mix(c*1.25,vec3(.8,.97,1.),.75*f+gloss),.22+.6*f+.5*gloss);
+        gl_FragColor=vec4(mix(c*gain,rim,clamp(.75*f+gloss,0.,1.)),alpha*(.22+.6*f+.5*gloss));
       }`
   });
   // The inner core is see-through too, so units and blasts inside a station stay visible.
@@ -215,24 +229,23 @@ function createBoard3D(canvas,input){
   const dark=0x12203e,steel=0x6489b4,ice=0x99ecff,gold=0xffbe53;
   const edgeData=new T.EdgesGeometry(shape.gem,1).getAttribute('position');
   function station(p,i){
-    const q=identity;
-    const accent=[0x59caff,0x45f6ec,0x64acff,0x939aff,0x40dcff][i];
-    part('pod',[0x14559a,0x087f97,0x244aaa,0x4539a7,0x0e658f][i],p,V(61,61,61),q,film);
-    part('gem',0x123a78,p,V(44,44,44),q,core);
+    const q=identity,S=theme.scene.station;
+    const accent=S.accent[i];
+    part('pod',S.shell[i],p,V(61,61,61),q,film);
+    part('gem',S.core,p,V(44,44,44),q,core);
     const vertex=j=>V().fromBufferAttribute(edgeData,j).multiplyScalar(61).applyQuaternion(q).add(p);
     const corners=new Map();
     for(let j=0;j<edgeData.count;j+=2){
       const a=vertex(j),b=vertex(j+1);
       corners.set(a.toArray().join(),a);corners.set(b.toArray().join(),b);
-      rod(a,b,1.3,0x0d1c38,metal,'bolt');
+      rod(a,b,1.3,S.frame,metal,'bolt');
       rod(lerp(a,b,.06),lerp(a,b,.94),1.05,accent,light,'bolt');
     }
     for(const v of corners.values()){
-      part('cut',steel,v,V(2.8,2.8,2.8),q);
-      part('cut',0xeaffff,lerp(p,v,1.035),V(1.3,1.3,1.3),q,light);
+      part('cut',S.corner,v,V(2.8,2.8,2.8),q);
+      part('cut',S.spark,lerp(p,v,1.035),V(1.3,1.3,1.3),q,light);
     }
   }
-  nodes.slice(1,-1).forEach(station);
   // How far a ray from a station's centre travels before it leaves the station's surface.
   const STATION=61,faces=[];
   {
@@ -265,20 +278,22 @@ function createBoard3D(canvas,input){
   function seam(at,axis,n,r){
     const cos=Math.abs(axis.dot(n)),u=axis.clone().addScaledVector(n,-axis.dot(n)).normalize(),v=n.clone().cross(u);
     const q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(u,v,n));
-    part('hairline',0x7fe8ff,at,V(r/Math.max(cos,.25),r,r*2.6),q,light);
+    part('hairline',theme.scene.seam,at,V(r/Math.max(cos,.25),r,r*2.6),q,light);
   }
-  for(const [i,{a,b,axis}] of route.entries()){
-    const back=axis.clone().negate(),out=[surface(axis),surface(back)];
-    // Tube ends: inside the stations on the core's face, or just short of the portals.
-    const p=i?a.clone().addScaledVector(axis,out[0].d*CORE):a.clone().addScaledVector(axis,GATE.depth);
-    const q=i===5?b.clone().addScaledVector(axis,-GATE.depth):b.clone().addScaledVector(back,out[1].d*CORE);
-    rod(p,q,PIPE.r,0xffffff,glass,'tube');
-    if(i)seam(a.clone().addScaledVector(axis,out[0].d),axis,out[0].n,PIPE.r);
-    if(i<5)seam(b.clone().addScaledVector(back,out[1].d),axis,out[1].n,PIPE.r);
-    // Rings along the stretch between the station shells.
-    const from=i?a.clone().addScaledVector(axis,out[0].d):p,to=i<5?b.clone().addScaledVector(back,out[1].d):q;
-    const flat=align(Z,axis),count=Math.max(1,Math.round(from.distanceTo(to)/PIPE.step));
-    for(let k=1;k<count;k++)part('hairline',0x8fd0ff,lerp(from,to,k/count),V(PIPE.r+.4,PIPE.r+.4,PIPE.r),flat,light);
+  function pipes(){
+    for(const [i,{a,b,axis}] of route.entries()){
+      const back=axis.clone().negate(),out=[surface(axis),surface(back)];
+      // Tube ends: inside the stations on the core's face, or just short of the portals.
+      const p=i?a.clone().addScaledVector(axis,out[0].d*CORE):a.clone().addScaledVector(axis,GATE.depth);
+      const q=i===5?b.clone().addScaledVector(axis,-GATE.depth):b.clone().addScaledVector(back,out[1].d*CORE);
+      rod(p,q,PIPE.r,0xffffff,glass,'tube');
+      if(i)seam(a.clone().addScaledVector(axis,out[0].d),axis,out[0].n,PIPE.r);
+      if(i<5)seam(b.clone().addScaledVector(back,out[1].d),axis,out[1].n,PIPE.r);
+      // Rings along the stretch between the station shells.
+      const from=i?a.clone().addScaledVector(axis,out[0].d):p,to=i<5?b.clone().addScaledVector(back,out[1].d):q;
+      const flat=align(Z,axis),count=Math.max(1,Math.round(from.distanceTo(to)/PIPE.step));
+      for(let k=1;k<count;k++)part('hairline',theme.scene.band,lerp(from,to,k/count),V(PIPE.r+.4,PIPE.r+.4,PIPE.r),flat,light);
+    }
   }
   // Pads: a thin dark hexagonal deck with a hub underneath, reached from its
   // station by a slim glass tube with a lit thread down the middle. The tube
@@ -286,17 +301,20 @@ function createBoard3D(canvas,input){
   // pipes. The deck's rim of light is drawn each frame, as it shows the pad's state.
   const PAD={r:16,tube:3.2};
   const hexFlat=rot(Y,Math.PI/2).multiply(align(Z,Y));
-  for(const [s,p] of pads){
-    const hub=nodes[s.code.charCodeAt(0)-64],under=offset(p,0,-3.2,0);
-    const axis=delta(hub,under).normalize(),out=surface(axis);
-    rod(hub.clone().addScaledVector(axis,out.d*CORE),under,PAD.tube,0xffffff,glass,'tube');
-    rod(hub.clone().addScaledVector(axis,out.d*CORE),under,.45,0x58aaf4,light,'bolt');
-    seam(hub.clone().addScaledVector(axis,out.d),axis,out.n,PAD.tube);
-    drum(p,PAD.r,3,0x0d1730,matte);
-    drum(offset(p,0,1.55,0),PAD.r-2.4,.2,0x152647,matte);
-    part('ring',0x3f78b8,offset(p,0,1.7,0),V(PAD.r-4.5,PAD.r-4.5,PAD.r-4.5),hexFlat,light);
-    drum(under,8,3.4,0x1c2c4d);
-    part('ring',0x4f9ee8,offset(under,0,-1.75,0),V(8,8,8),hexFlat,light);
+  function decks(){
+    const P=theme.scene.pad;
+    for(const [s,p] of pads){
+      const hub=nodes[s.code.charCodeAt(0)-64],under=offset(p,0,-3.2,0);
+      const axis=delta(hub,under).normalize(),out=surface(axis);
+      rod(hub.clone().addScaledVector(axis,out.d*CORE),under,PAD.tube,0xffffff,glass,'tube');
+      rod(hub.clone().addScaledVector(axis,out.d*CORE),under,.45,P.thread,light,'bolt');
+      seam(hub.clone().addScaledVector(axis,out.d),axis,out.n,PAD.tube);
+      drum(p,PAD.r,3,P.deck,matte);
+      drum(offset(p,0,1.55,0),PAD.r-2.4,.2,P.inner,matte);
+      part('ring',P.line,offset(p,0,1.7,0),V(PAD.r-4.5,PAD.r-4.5,PAD.r-4.5),hexFlat,light);
+      drum(under,8,3.4,P.hub);
+      part('ring',P.hubLine,offset(under,0,-1.75,0),V(8,8,8),hexFlat,light);
+    }
   }
   // Gates: a hexagonal frame standing across each end of the pipe, flat side
   // down, with a film blown outward across it. The pipe plugs into a short
@@ -306,27 +324,49 @@ function createBoard3D(canvas,input){
     const p=nodes[i],out=i?route[5].axis.clone():route[0].axis.clone().negate();
     const up=Y.clone().addScaledVector(out,-out.y).normalize(),side=up.clone().cross(out);
     const q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(side,up,out));
-    return {p,out,q,color:i?0x27faff:0xff455d,film:i?0x0b7f9a:0x8a1d3a,sign:i?-1:1};
+    return {p,out,q,entry:!i,sign:i?-1:1};
   });
-  for(const {p,out,q,color,film:tone} of gates){
-    const corner=k=>V(Math.cos(k*TAU/6),Math.sin(k*TAU/6),0).multiplyScalar(GATE.r).applyQuaternion(q).add(p);
-    for(let k=0;k<6;k++){
-      const a=corner(k),b=corner(k+1);
-      rod(a,b,2.4,0x0d1c38,metal,'bolt');
-      // A lit line along the frame's front face, so the gate's colour shows from afar.
-      rod(lerp(a,b,.1).addScaledVector(out,2.2),lerp(a,b,.9).addScaledVector(out,2.2),.9,color,light,'bolt');
-      part('cut',steel,a,V(4.4,4.4,4.4),q);
-      part('cut',0xeaffff,a.clone().addScaledVector(out,1.2),V(1.8,1.8,1.8),q,light);
+  // A gate's colour and film tone come from the theme.
+  const gateColor=g=>g.entry?theme.scene.gate.entry:theme.scene.gate.exit;
+  function portals(){
+    const G=theme.scene.gate;
+    for(const gate of gates){
+      const {p,out,q}=gate,color=gateColor(gate),tone=gate.entry?G.entryFilm:G.exitFilm;
+      const corner=k=>V(Math.cos(k*TAU/6),Math.sin(k*TAU/6),0).multiplyScalar(GATE.r).applyQuaternion(q).add(p);
+      for(let k=0;k<6;k++){
+        const a=corner(k),b=corner(k+1);
+        rod(a,b,2.4,G.frame,metal,'bolt');
+        // A lit line along the frame's front face, so the gate's colour shows from afar.
+        rod(lerp(a,b,.1).addScaledVector(out,2.2),lerp(a,b,.9).addScaledVector(out,2.2),.9,color,light,'bolt');
+        part('cut',G.corner,a,V(4.4,4.4,4.4),q);
+        part('cut',G.spark,a.clone().addScaledVector(out,1.2),V(1.8,1.8,1.8),q,light);
+      }
+      // Feet: two struts from the lower corners, splayed back to steady the frame.
+      for(const k of [4,5])rod(corner(k),corner(k).addScaledVector(out,-14).add(V(0,-12,0)),1.4,G.foot);
+      part('dome',tone,p,V(GATE.r,GATE.r,GATE.r),q,film);
+      // The collar the pipe plugs into, behind the film.
+      const back=p.clone().addScaledVector(out,-GATE.depth/2);
+      part('hexdrum',G.collar,back,V(GATE.r*.62,GATE.depth,GATE.r*.62),align(Y,out),matte);
+      part('hairline',color,p.clone().addScaledVector(out,-GATE.depth),V(PIPE.r+.6,PIPE.r+.6,PIPE.r*1.4),align(Z,out),light);
     }
-    // Feet: two struts from the lower corners, splayed back to steady the frame.
-    for(const k of [4,5])rod(corner(k),corner(k).addScaledVector(out,-14).add(V(0,-12,0)),1.4,0x1c2c4d);
-    part('dome',tone,p,V(GATE.r,GATE.r,GATE.r),q,film);
-    // The collar the pipe plugs into, behind the film.
-    const back=p.clone().addScaledVector(out,-GATE.depth/2);
-    part('hexdrum',0x14213d,back,V(GATE.r*.62,GATE.depth,GATE.r*.62),align(Y,out),matte);
-    part('hairline',color,p.clone().addScaledVector(out,-GATE.depth),V(PIPE.r+.6,PIPE.r+.6,PIPE.r*1.4),align(Z,out),light);
   }
-  building=false;
+  // The fixed board: stations, pipes, pads and gates, in the theme's colours.
+  function buildStatic(){
+    const S=theme.scene;
+    glass.uniforms.base.value.set(...S.glass.base);glass.uniforms.rim.value.set(...S.glass.rim);glass.uniforms.alpha.value=S.glass.alpha;
+    film.uniforms.rim.value.set(...S.film.rim);film.uniforms.gain.value=S.film.gain;film.uniforms.alpha.value=S.film.alpha;
+    core.opacity=S.station.coreOpacity;
+    building=true;layer=scene;
+    nodes.slice(1,-1).forEach(station);
+    pipes();decks();portals();
+    building=false;
+  }
+  buildStatic();
+  // A new theme: drop the fixed board and build it again in the new colours.
+  function retheme(){
+    for(const [key,mesh] of pools)if(mesh.userData.fixed){scene.remove(mesh);mesh.dispose();pools.delete(key)}
+    lightUp();buildStatic();
+  }
 
   // A perspective orbit with a fitted home view and cursor-centred zoom.
   let w,h,vertical,yaw=0,pitch=.78,zoom=1,panX=0,panY=0;
@@ -928,8 +968,8 @@ function createBoard3D(canvas,input){
   function brackets(g,q){
     const a=clamp(q.scale*22,14,48),b=a*.6;
     for(const i of [-1,1])for(const j of [-1,1]){
-      line(g,cream,q.x+i*a,q.y+j*a,q.x+i*b,q.y+j*a,2);
-      line(g,cream,q.x+i*a,q.y+j*a,q.x+i*a,q.y+j*b,2);
+      line(g,theme.ui.bracket,q.x+i*a,q.y+j*a,q.x+i*b,q.y+j*a,2);
+      line(g,theme.ui.bracket,q.x+i*a,q.y+j*a,q.x+i*a,q.y+j*b,2);
     }
   }
   // Slot labels are laid out nearest first. Each one takes the first nearby spot
@@ -958,21 +998,21 @@ function createBoard3D(canvas,input){
     for(const item of items.reverse())label(g,item);
   }
   function label(g,{s,q,size,w,h,x,y,moved,crowded}){
-    const t=s.tower,color=t?types[t.id].color:s===hover?'#95ffdf':'#d1e6ff';
+    const t=s.tower,U=theme.ui,color=t?types[t.id].color:s===hover?U.slotHover:U.slot;
     // A label with nowhere free to go fades back, rather than hiding its neighbours.
     g.globalAlpha=crowded&&s!==selected&&s!==hover?.35:1;
     if(moved){
       const ex=clamp(q.x,x-w/2,x+w/2),ey=clamp(q.y,y-h/2,y+h/2);
-      line(g,'#050b1ccc',q.x,q.y,ex,ey,3);line(g,color+'aa',q.x,q.y,ex,ey,1.2);
+      line(g,U.slotHalo,q.x,q.y,ex,ey,3);line(g,color+'aa',q.x,q.y,ex,ey,1.2);
       disc(g,color,q.x,q.y,2);
     }
     g.font='bold '+size+'px Arial, sans-serif';
     g.textAlign='center';g.textBaseline='middle';
     if(t||moved){
       g.beginPath();g.roundRect(x-w/2,y-h/2,w,h,4);
-      g.fillStyle='#07132bdd';g.fill();stroke(g,t?color:'#4a6390',.85);
+      g.fillStyle=U.tagSoft;g.fill();stroke(g,t?color:U.tagEdge,.85);
     }else{
-      g.lineWidth=3;g.strokeStyle='#050b1ccc';g.strokeText(s.code,x,y+.8);
+      g.lineWidth=3;g.strokeStyle=U.slotHalo;g.strokeText(s.code,x,y+.8);
     }
     g.fillStyle=color;g.fillText(s.code,x,y+.8);
     g.globalAlpha=1;
@@ -1325,20 +1365,21 @@ function createBoard3D(canvas,input){
     layer=traffic;
     // Rings of light run across each gate's film: outward from the entrance's
     // centre, inward to the exit's. Each fades as it nears the far edge.
-    for(const {p,out,q,color,sign} of gates)for(let k=0;k<3;k++){
+    for(const gate of gates)for(let k=0;k<3;k++){
+      const {p,out,q,sign}=gate,color=gateColor(gate);
       let u=(clock*.45+k/3)%1;if(sign<0)u=1-u;
       const r=GATE.r*(.12+.8*u),lift=GATE.r*PUFF*1.4*Math.pow(Math.max(1-(.12+.8*u)**2,0),.4);
       const fade=sign>0?1-u:u;
-      part('ring',tint(0x0a1430,color,.25+.75*fade),p.clone().addScaledVector(out,lift+.3),V(r,r,r*.6),q,light);
+      part('ring',tint(theme.scene.gate.dim,color,.25+.75*fade),p.clone().addScaledVector(out,lift+.3),V(r,r,r*.6),q,light);
     }
-    for(const {p,out,color} of gates)part('ball',color,p.clone().addScaledVector(out,GATE.r*PUFF*1.4+.6),V(2.4,2.4,2.4).multiplyScalar(1+.25*Math.sin(clock*4)),identity,light);
+    for(const gate of gates)part('ball',gateColor(gate),gate.p.clone().addScaledVector(gate.out,GATE.r*PUFF*1.4+.6),V(2.4,2.4,2.4).multiplyScalar(1+.25*Math.sin(clock*4)),identity,light);
     for(const [s,p] of pads){
       // The deck's rim: a slow breath of light on empty pads, steady under a tower.
       const breath=.5+.5*Math.sin(clock*2.4-p.x*.01);
-      part('ring',s.tower?0x3d8fd0:tint(0x2a6fb0,0xa8fff0,breath),offset(p,0,1.2,0),V(PAD.r+.35,PAD.r+.35,PAD.r*1.4),hexFlat,light);
+      part('ring',s.tower?theme.scene.pad.busy:tint(...theme.scene.pad.idle,breath),offset(p,0,1.2,0),V(PAD.r+.35,PAD.r+.35,PAD.r*1.4),hexFlat,light);
       if(s.tower)tower(p,s,s.tower);
       else if(s===hover&&!selected&&money>=types[choice].price)tower(p,s,{id:choice,level:1,cooldown:0});
-      else if(s===hover)ring(offset(p,0,3,0),Y,13,0x9fffe4);
+      else if(s===hover)ring(offset(p,0,3,0),Y,13,theme.scene.pad.hover);
     }
     // A defeated unit remains visible until its final projectile arrives.
     const shown=new Set(enemies);
@@ -1374,5 +1415,5 @@ function createBoard3D(canvas,input){
     }
     for(const f of effects)flash(g,f);
   }
-  return {draw,resize,release};
+  return {draw,resize,release,retheme};
 }

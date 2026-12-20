@@ -179,6 +179,52 @@ footer{padding:.32em 2vw .7em}
   .tools{gap:.25em;font-size:.85em}#brand{width:32vw}
   #radio{gap:.35em}#radio button{padding:0 .4em}
 }
+/* Monochrome: white paper, thin dark rules, no glow. Tower colours stay as accents. */
+html[data-theme=mono]{color-scheme:light;--mint:#111;--navy:#fff;--text:#151515;--dim:#666;--line:#1b1b1b}
+[data-theme=mono] body{background:#f7f7f4}
+[data-theme=mono] header{background:#fffffff2;border-bottom:1px solid #1b1b1b;box-shadow:none}
+[data-theme=mono] #brand{filter:invert(1) grayscale(1) contrast(1.6)}
+[data-theme=mono] .stat+.stat{border-left-color:#c8c8c8}
+[data-theme=mono] .num small{color:#777}
+[data-theme=mono] #money,[data-theme=mono] .price{color:#151515}
+[data-theme=mono] .waveLabel{color:#555}
+[data-theme=mono] .hudButton,[data-theme=mono] .card,[data-theme=mono] .upgrade,[data-theme=mono] .panel,[data-theme=mono] .progress{background:#fff;border:1px solid #1b1b1b;box-shadow:none;border-radius:3px}
+[data-theme=mono] #viewMode{color:#151515}
+[data-theme=mono] #viewMode[aria-pressed=true],[data-theme=mono] #voiceToggle[aria-expanded=true],[data-theme=mono] #listen[aria-pressed=true],[data-theme=mono] #camera #tourView[aria-pressed=true]{background:#151515;border-color:#151515;color:#fff}
+[data-theme=mono] #camera button{background:#ffffffe6;color:#151515;border:1px solid #1b1b1b;border-radius:3px}
+[data-theme=mono] #camera #tourView{color:#151515;border-color:#1b1b1b}
+[data-theme=mono] #tip{color:#333;text-shadow:none;background:#ffffffd9}
+[data-theme=mono] #tip.error{color:#c22a33}
+[data-theme=mono] footer{background:linear-gradient(transparent,#f7f7f4e6)}
+[data-theme=mono] .card{background:#fff}
+[data-theme=mono] .card.selected{background:color-mix(in srgb,var(--accent) 10%,#fff);box-shadow:inset 0 0 0 1px var(--accent);border-color:var(--accent)}
+[data-theme=mono] .card.selected .name{color:#151515}
+[data-theme=mono] .key{color:#555;border-color:#9a9a9a;background:#fff}
+[data-theme=mono] .poor .price{color:#c22a33}
+[data-theme=mono] .deploy{background:#151515;border:1px solid #151515;box-shadow:none;color:#fff;border-radius:3px}
+[data-theme=mono] .progress i{background:#e6e6e6;border-right-color:#151515}
+[data-theme=mono] #upgrade{border-color:#151515}
+[data-theme=mono] #overlay{background:#f7f7f4d9}
+[data-theme=mono] .panel{border-color:#1b1b1b}
+[data-theme=mono] .panel p,[data-theme=mono] .helpRow small{color:#444}
+[data-theme=mono] .helpRow{background:#f2f2f0}
+[data-theme=mono] #voiceToggle{color:#151515;border-color:#1b1b1b}
+[data-theme=mono] #radio{background:#fffffff2;border-bottom-color:#1b1b1b}
+[data-theme=mono] #radio button,[data-theme=mono] #command{background-color:#fff;border-color:#1b1b1b;border-radius:3px}
+[data-theme=mono] #listen:before{background:#bbb}
+[data-theme=mono] #listen[data-live=true]:before{background:#1db57a;box-shadow:none}
+[data-theme=mono] #listen[aria-pressed=true]{color:#fff}
+[data-theme=mono] #heard{color:#666}
+[data-theme=mono] #reply.warning{color:#b26a00}
+[data-theme=mono] #command{background:#fff}
+[data-theme=mono] #command::placeholder{color:#999}
+[data-theme=mono] #radio #guideButton,[data-theme=mono] #guide label,[data-theme=mono] #zones b,[data-theme=mono] #guide dd,[data-theme=mono] #guide small{color:#444}
+[data-theme=mono] #zones b::first-letter{color:#000}
+[data-theme=mono] #guide{background:#fff;border-color:#1b1b1b;box-shadow:0 8px 30px #0000001f;border-radius:3px}
+[data-theme=mono] #guide select{background:#fff;border-color:#1b1b1b}
+[data-theme=mono] #voiceSettings,[data-theme=mono] #inputSettings,[data-theme=mono] #zones{border-bottom-color:#c8c8c8}
+[data-theme=mono] #radio #previewVoice{color:#151515;border-color:#1b1b1b}
+[data-theme=mono] button:focus-visible{outline-color:#151515}
 </style>
 </head>
 <body>
@@ -192,6 +238,7 @@ footer{padding:.32em 2vw .7em}
 <div class="stat"><canvas data-icon="alien"></canvas><span class="waveLabel">WAVE</span><span class="num"><span id="wave">01</span><small> / 05</small></span></div>
 </div>
 <div class="tools">
+<button class="hudButton" id="themeButton" title="テーマを切り替え"><canvas data-icon="theme"></canvas></button>
 <button class="hudButton" id="viewMode" title="3Dに切り替え" aria-label="3D表示" aria-pressed="false">3D</button>
 <button class="hudButton" id="voiceToggle" title="英語で音声操作" aria-label="音声操作" aria-expanded="false" aria-controls="radio">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg>
@@ -270,10 +317,11 @@ footer{padding:.32em 2vw .7em}
 <button class="upgrade" id="reset">最初からやり直す</button>
 </section></div>
 </main>
-<script src="local-voice.js?v=c2c8207"></script>
-<script src="blast-audio.js?v=c2c8207"></script>
+<script src="theme.js?v=71b7fa4"></script>
+<script src="local-voice.js?v=71b7fa4"></script>
+<script src="blast-audio.js?v=71b7fa4"></script>
 <script src="vendor/three.min.js"></script>
-<script src="board-3d.js?v=c2c8207"></script>
+<script src="board-3d.js?v=71b7fa4"></script>
 <script>
 'use strict';
 const $=s=>document.querySelector(s);
@@ -325,26 +373,35 @@ const symbols={
   help:'M7 8C7 1 18 1 17 8 16.5 11 12 11 12 15M12 19V20'
 };
 function icon(c,k){
+  // Remember the symbol, so a change of theme can paint it again.
+  c.dataset.icon=k;
   const g=context(c,24,24,5);
   if(k==='coin'){
     disc(g,grad(g,2,20,'#fff69f','#ffac27'),12,12,10.3,'#ffcd54',.8);
     disc(g,'#ed9b19',12,12,7.5,'#fff0a2',1.1);
     poly(g,'#fff2ac',[[12,6],[16,12],[12,18],[8,12]]);
+  }else if(k==='theme'){
+    // A disc half in shade: one theme turning into the next.
+    disc(g,'transparent',12,12,8.6,theme.ui.icon,2);
+    g.beginPath();g.arc(12,12,8.6,-Math.PI/2,Math.PI/2);g.closePath();g.fillStyle=theme.ui.icon;g.fill();
   }else{
     const p=new Path2D(symbols[k]);
     if(['speed','sound','mute','close','help'].includes(k)){
       g.lineJoin='round';g.lineCap='round';g.lineWidth=k==='speed'?3:2.1;
-      g.strokeStyle=cream;g.stroke(p);
+      g.strokeStyle=theme.ui.icon;g.stroke(p);
     }else{
-      g.fillStyle={heart:grad(g,3,17,'#ff8c9f','#ff3d65'),alien:grad(g,3,18,'#e0bbff','#9b70ff'),play:'#07273a'}[k]||cream;
+      g.fillStyle={heart:grad(g,3,17,'#ff8c9f','#ff3d65'),alien:grad(g,3,18,'#e0bbff','#9b70ff'),play:theme.ui.play}[k]||theme.ui.icon;
       g.fill(p,'evenodd');
     }
   }
 }
 function random(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
+// The backdrop belongs to the theme. Both themes place the planet and rocks alike.
+const ROCKS=[[.01,.82,.11],[.1,.89,.045],[.025,.64,.018],[.09,.73,.026],[.13,.68,.009],[.95,.135,.066],[.86,.18,.02],[.91,.24,.011],[.998,.21,.04],[.996,.83,.118],[.89,.94,.07],[.98,.62,.026],[.955,.68,.012],[.72,.09,.011],[.21,.17,.012]];
 function scenery(){
   const w=innerWidth,h=innerHeight,rng=random(145),k=Math.min(w,h);
   const g=context($('#space'),w,h,Math.min(devicePixelRatio,2));
+  if(theme.id==='mono')return paperScenery(g,w,h,k,rng);
   rect(g,grad(g,0,h,'#080e22','#0e1937','#060c20'),0,0,w,h);
   // Soft bands of stardust, with the brightest stars drawn at full resolution.
   g.save();g.translate(.5*w,.45*h);g.rotate(-.32);
@@ -392,7 +449,43 @@ function scenery(){
       if(i>4)line(g,'#779be2aa',...p,...q,.7);
     }
   }
-  for(const [x,y,z] of [[.01,.82,.11],[.1,.89,.045],[.025,.64,.018],[.09,.73,.026],[.13,.68,.009],[.95,.135,.066],[.86,.18,.02],[.91,.24,.011],[.998,.21,.04],[.996,.83,.118],[.89,.94,.07],[.98,.62,.026],[.955,.68,.012],[.72,.09,.011],[.21,.17,.012]])rock(x*w,y*h,z*k);
+  for(const [x,y,z] of ROCKS)rock(x*w,y*h,z*k);
+}
+// Monochrome: the same sky drawn as a pen sketch on paper. Stars are small ticks,
+// the planet a ruled circle and the rocks faceted outlines.
+function paperScenery(g,w,h,k,rng){
+  rect(g,'#f7f7f4',0,0,w,h);
+  // A faint drafting grid.
+  const step=Math.max(28,k*.05);
+  for(let x=step/2;x<w;x+=step)line(g,'#00000009',x,0,x,h,1);
+  for(let y=step/2;y<h;y+=step)line(g,'#00000009',0,y,w,y,1);
+  for(let i=0;i<w*h/5200;i++){
+    const x=w*rng(),y=h*rng(),s=rng()**6,a=1.2+s*3;
+    g.globalAlpha=.25+rng()*.4;
+    if(s>.75){line(g,'#222',x,y-a,x,y+a,.7);line(g,'#222',x-a,y,x+a,y,.7)}
+    else disc(g,'#555',x,y,.5+s*.5);
+  }
+  g.globalAlpha=1;
+  const r=k*.117;
+  g.save();g.translate(.061*w,h*.285);
+  disc(g,'#ffffff',0,0,r,'#1b1b1b',1.1);
+  g.beginPath();g.arc(0,0,r,0,TAU);g.clip();g.rotate(-.34);
+  for(let i=-7;i<=7;i++){
+    const y=i/8*r;
+    g.beginPath();g.ellipse(0,y,1.12*r,.15*r,0,0,Math.PI);
+    stroke(g,'#00000033',.6);
+  }
+  g.restore();
+  for(const [x,y,z] of ROCKS){
+    const R=z*k,cx=x*w,cy=y*h;
+    const pts=Array.from({length:9},(_,i)=>{
+      const a=(i+rng()*.34)*TAU/9,d=R*(.72+rng()*.31);
+      return [cx+d*Math.cos(a),cy+d*Math.sin(a)]
+    });
+    poly(g,'#ffffff',pts,'#1b1b1b',R>k*.03?1:.7);
+    const mid=[cx-R*.19,cy-R*.15];
+    for(const [i,p] of pts.entries())if(i%2)line(g,'#00000055',...mid,...p,.5);
+  }
 }
 const W=760,H=400,edge=74;
 const centers=Array.from({length:5},(_,i)=>[172+104*i,i%2?110:290]);
@@ -488,6 +581,7 @@ function pipe(g){
   }
 }
 function socket(g,x,y,on){
+  if(theme.id==='mono')return oct(g,on?'#f0f0ee':'#ffffff',x,y,16.5,on?'#000':'#1b1b1b',on?1.8:1);
   oct(g,ink,x,y+1.6,16.6,ink,1.5);
   oct(g,grad(g,y-16,32,'#385986','#182948'),x,y,16.5,on?'#9fffe4':'#93b8e3',1.1);
   oct(g,on?'#16564e':'#10203b',x,y,13.3,'#07142a',1.1);
@@ -510,6 +604,7 @@ function terminal(g,x,y,entry){
   }
 }
 function gem(g,x,y){
+  if(theme.id==='mono')return poly(g,'#ffffff',[[x,y-20],[x+13,y-2],[x,y+19],[x-13,y-2]],'#1d7fc0',1.4);
   glow(g,x,y,29,'#0edcff98');
   const pt=(c,...points)=>poly(g,c,points.map(([a,b])=>[x+a,y+b]));
   pt('#afffff',[0,-20],[13,-2],[0,19],[-13,-2]);
@@ -519,9 +614,62 @@ function gem(g,x,y){
   pt('#e6ffff',[0,-18],[0,3],[-7,-3]);
   pt('#7be9ff',[0,-18],[6,-3],[0,3]);
 }
+// Monochrome board parts: the same shapes as outlines in thin ink.
+const pen='#1b1b1b',pencil='#8a8a8a';
+function paperPlatform(g,x,y){
+  g.save();g.translate(x,y);
+  hex(g,'#ffffff',0,0,86,pen,1.2);
+  hex(g,'transparent',0,0,79,pencil,.6);
+  hex(g,'#fbfbf9',0,0,51,pen,.8);
+  hex(g,'transparent',0,0,46,pencil,.5);
+  for(let j=0;j<6;j++){
+    g.rotate(TAU/6);
+    line(g,pencil,0,-79,0,-51,.6);
+    for(const k of [-1,1])line(g,pen,64,22*k,64,30*k,1.4);
+  }
+  g.restore()
+}
+function paperPipe(g){
+  g.save();g.lineJoin='round';
+  trace(g,path);
+  for(const [w,c] of [[20,pen],[18,'#ffffff']])stroke(g,c,w);
+  trace(g,path);g.setLineDash([2,5]);stroke(g,pencil,.6);g.setLineDash([]);
+  g.restore();
+  for(const s of segments){
+    const p=(d,v)=>[s.x+s.dx*d-s.dy*v,s.y+s.dy*d+s.dx*v];
+    const joints=[];
+    if(s!==segments[0])joints.push(edge);
+    if(s!==segments.at(-1))joints.push(s.len-edge);
+    for(const d of joints)for(const k of [-1,1])line(g,pen,...p(d,k*10),...p(d,k*14),1.6);
+    const from=s===segments[0]?46:31,to=s.len-(s===segments.at(-1)?46:31);
+    const n=round((to-from)/29);
+    s.arrows=Array.from({length:n+1},(_,i)=>from+(to-from)*i/n);
+    for(const d of s.arrows)chevron(g,s,d,pencil);
+  }
+  for(const [x,y] of centers){
+    disc(g,'#ffffff',x,y,13,pen,1.1);
+    disc(g,'transparent',x,y,8,pencil,.6);
+    disc(g,pen,x,y,2.6);
+  }
+}
+function paperTerminal(g,x,y,entry){
+  const main=entry?'#d93844':'#1d7fc0';
+  oct(g,'#ffffff',x,y,33,pen,1.2);
+  oct(g,'transparent',x,y,25.5,main,1.4);
+  for(const k of [-1,1])for(const j of [-1,1])line(g,main,x+19*k,y+27*j,x+27*k,y+19*j,1.4);
+  if(entry)for(let i=-1;i<=1;i++){
+    trace(g,[[x-4+9*i,y-8],[x+2.5+9*i,y],[x-4+9*i,y+8]]);
+    stroke(g,main,1.6);
+  }
+}
 const base=surface(1,1);
 function cacheBoard(scale){
   const bg=context(base,W,H,scale);
+  if(theme.id==='mono'){
+    centers.forEach(p=>paperPlatform(bg,...p));paperPipe(bg);
+    paperTerminal(bg,...path[0],true);paperTerminal(bg,...path.at(-1),false);
+    return;
+  }
   centers.forEach(p=>platform(bg,...p));pipe(bg);
   terminal(bg,...path[0],true);terminal(bg,...path.at(-1),false);
 }
@@ -628,7 +776,8 @@ types.forEach((t,id)=>{
   paintArt(el.querySelector('canvas'),id);
   el.onclick=()=>choose(id);$('#choices').append(el);
 });
-document.querySelectorAll('[data-icon]').forEach(c=>icon(c,c.dataset.icon));
+const paintIcons=()=>document.querySelectorAll('[data-icon]').forEach(c=>icon(c,c.dataset.icon));
+paintIcons();
 const cards=Array.from($('#choices').children);
 let portrait,g,hover=null,selected=null,choice=0,life=10,money=150,wave=0,speed=1;
 let running=false,modal='',elapsed=0,spawned=0,kills=0,clock=0,flashUntil=0;
@@ -649,6 +798,22 @@ $('#viewMode').onclick=()=>{
   resize();
   if(in3D)notify('ドラッグで回転 ・ ホイールやピンチでズーム',false,3000);
   else{flashUntil=0;tip()}
+};
+// Themes change the page frame, the backdrop and both boards; the game carries on.
+function showTheme(){
+  const next=THEMES[THEME_ORDER[(THEME_ORDER.indexOf(theme.id)+1)%THEME_ORDER.length]];
+  $('#themeButton').title='テーマ: '+theme.label+'（次は'+next.label+'）';
+  $('#themeButton').setAttribute('aria-label','テーマを'+next.label+'に切り替え');
+}
+showTheme();
+$('#themeButton').onclick=()=>{
+  theme=THEMES[THEME_ORDER[(THEME_ORDER.indexOf(theme.id)+1)%THEME_ORDER.length]];
+  try{localStorage.setItem('hex-theme',theme.id)}catch(error){}
+  document.documentElement.dataset.theme=theme.id;
+  showTheme();paintIcons();
+  view3D?.retheme();
+  resize();
+  notify('テーマ: '+theme.label,false,2000);
 };
 let tagY,tagWidth,tagHeight,tagFont,slotFont;
 function resize(){
@@ -690,11 +855,11 @@ function slotLabel(s,preview){
     if(tower){
       g.translate(0,tagY);
       g.beginPath();g.roundRect(-tagWidth/2,-tagHeight/2,tagWidth,tagHeight,4);
-      g.fillStyle='#07132b';g.fill();
+      g.fillStyle=theme.ui.tag;g.fill();
       stroke(g,types[tower.id].color,.85);
     }
     g.font='bold '+(tower?tagFont:slotFont)+'px Arial, sans-serif';
-    g.fillStyle=tower?types[tower.id].color:(s===hover?'#95ffdf':'#d1e6ff');
+    g.fillStyle=tower?types[tower.id].color:(s===hover?theme.ui.slotHover:theme.ui.slot);
     g.textAlign='center';g.textBaseline='middle';
     g.fillText(s.code,0,.8);
   });
@@ -704,9 +869,14 @@ function drawTower(s,t,ghost=false){
   upright(s.x,s.y,()=>{
     if(ghost)g.globalAlpha=.75;
     else{
-      oct(g,ink,0,2,17);oct(g,types[t.id].shade,0,0,16);oct(g,'#122035',0,0,14);
-      if(level>1)oct(g,'transparent',0,0,17,trim[level],1.2);
-      glow(g,0,0,20+4*level,types[t.id].color+'60');
+      if(theme.id==='mono'){
+        oct(g,'#ffffff',0,0,16.5,types[t.id].shade,1.4);
+        if(level>1)oct(g,'transparent',0,0,13.5,types[t.id].shade,.8);
+      }else{
+        oct(g,ink,0,2,17);oct(g,types[t.id].shade,0,0,16);oct(g,'#122035',0,0,14);
+        if(level>1)oct(g,'transparent',0,0,17,trim[level],1.2);
+        glow(g,0,0,20+4*level,types[t.id].color+'60');
+      }
     }
     g.save();
     const aim=t.aim===undefined ? -.49 : (portrait?Math.PI/2-t.aim:t.aim);
@@ -729,12 +899,12 @@ function draw(){
       const q=((clock*.57-d/205-s.start/205)%1+1)%1;
       if(q<.24){
         g.globalAlpha=1-q/.24;
-        chevron(g,s,d,'#fffbd7');
+        chevron(g,s,d,theme.ui.arrowFlash);
         g.globalAlpha=1;
       }
     }
   }
-  glow(g,...path[0],32,'#ff414356');
+  if(theme.id!=='mono')glow(g,...path[0],32,'#ff414356');
   upright(...path.at(-1),()=>gem(g,0,2*Math.sin(clock*2.7)));
   const preview=selected||hover;
   if(preview){
@@ -749,8 +919,8 @@ function draw(){
     else socket(g,s.x,s.y,hover===s);
     if(selected===s||hover===s&&s.tower){
       for(const i of [-1,1])for(const j of [-1,1]){
-        line(g,cream,s.x+i*22,s.y+j*22,s.x+i*14,s.y+j*22,2);
-        line(g,cream,s.x+i*22,s.y+j*22,s.x+i*22,s.y+j*14,2)
+        line(g,theme.ui.bracket,s.x+i*22,s.y+j*22,s.x+i*14,s.y+j*22,2);
+        line(g,theme.ui.bracket,s.x+i*22,s.y+j*22,s.x+i*22,s.y+j*14,2)
       }
     }
     slotLabel(s,ghost);
@@ -784,7 +954,7 @@ function drawEnemy(e){
     const r=enemyRadius(e);
     const color=e.hit>0?cream:e.slow>0?'#bb99ff':e.boss?'#ff58ae':e.tank?'#ff735a':e.fast?'#ffc143':'#ff4965';
     const dark=e.slow>0?'#522997':e.boss?'#8c1e68':'#98263e';
-    disc(g,'#070b1ab0',0,3,r+1);
+    disc(g,theme.ui.shadow,0,3,r+1);
     g.save();g.scale(r/10,r/10);g.translate(0,Math.sin(clock*5+e.d/25));
     glow(g,0,0,19,color+'57');
     for(const k of [-1,1]){
