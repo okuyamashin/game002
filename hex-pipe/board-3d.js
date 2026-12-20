@@ -98,7 +98,7 @@ function createBoard3D(canvas,input){
   });
   const crystal=new T.MeshPhongMaterial({transparent:true,opacity:.3,depthWrite:false,flatShading:true,shininess:40,specular:0x2f5a8c});
   // The inner core is see-through too, so units and blasts inside a station stay visible.
-  const core=new T.MeshPhongMaterial({transparent:true,opacity:.4,depthWrite:false,flatShading:true,shininess:40,specular:0x2f5a8c});
+  const core=new T.MeshPhongMaterial({transparent:true,opacity:.2,depthWrite:false,flatShading:true,shininess:40,specular:0x2f5a8c});
   const pools=new Map(),matrix=new T.Matrix4(),paint=new T.Color(),identity=new T.Quaternion();
   let layer=scene,building=true;
   function part(k,c,p,scale,q=identity,mat=metal){
