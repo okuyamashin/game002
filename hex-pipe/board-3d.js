@@ -418,17 +418,20 @@ function createBoard3D(canvas,input){
     }
     return {to,piece};
   }
-  /* ---------- Gun, levels 1 and 2 (design/gun-sheet.png) ---------- */
+  /* ---------- Gun, levels 1 to 3 (design/gun-sheet.png) ---------- */
   // A hexagonal plinth and a turntable that turns to face the target. Two slanted
   // side arms carry a pivot behind the centre; the head tilts on it, propped up by
   // a hydraulic ram in front. Level 1 has one square barrel. Level 2 widens the
   // head for two barrels that fire in turn, adds cooling fins on top and armored
-  // side plates with slanted light strips.
+  // side plates with slanted light strips. Level 3 has three barrels firing in
+  // turn, an ammunition box with orange corners behind the fins, and heavier side
+  // plates with dark slits, an orange marker and a double light strip.
   // Units: the pad's top face is y=0 and its hexagon has a radius of 16.
-  const GUN={armor:0xb9c4d3,navy:0x1b2640,slate:0x313d57,glow:0x45eaff,pivot:V(0,17.5,-4)};
+  const GUN={armor:0xb9c4d3,navy:0x1b2640,slate:0x313d57,glow:0x45eaff,amber:0xffa62b,pivot:V(0,17.5,-4)};
   const GUN_LEVEL=[null,
     {half:4.7,arm:6.2,barrels:[0],tube:3.4,tip:4.2,strips:[-1,1]},
-    {half:7,arm:8.4,barrels:[-2.8,2.8],tube:3.1,tip:3.9,strips:[1]}
+    {half:7,arm:8.4,barrels:[-2.8,2.8],tube:3.1,tip:3.9,strips:[1]},
+    {half:9,arm:10.4,barrels:[-5,0,5],tube:3,tip:3.7,strips:[1]}
   ];
   // A barrel kicks straight back when it fires and eases forward again.
   const kick=(t,i)=>{const u=(clock-(t.fired3?.[i]??-9))/.16;return u<0||u>=1?0:2.6*(1-u)*(1-u)};
@@ -436,7 +439,7 @@ function createBoard3D(canvas,input){
   // Turn toward the goal angle along the shorter way round.
   const ease=(from,to,k)=>from+(Math.atan2(Math.sin(to-from),Math.cos(to-from)))*k;
   function gun(p,s,t){
-    const top=offset(p,0,1.5,0),{armor,navy,slate,glow,pivot}=GUN,L=GUN_LEVEL[t.level],h=L.half;
+    const top=offset(p,0,1.5,0),{armor,navy,slate,glow,amber,pivot}=GUN,L=GUN_LEVEL[t.level],h=L.half;
     // Aim: yaw on the turntable, pitch on the pivot, both eased so the turret swings.
     const target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
     const to3=delta(offset(top,0,pivot.y,0),target);
@@ -482,16 +485,36 @@ function createBoard3D(canvas,input){
     }
     if(t.level===1)piece('box',glow,0,12.15,2.2,1.8,.25,4.6,light);
     else{
-      // Cooling fins on a raised block, a light under their front, and a marker between the barrels.
-      piece('box',navy,0,12.9,-.4,6.4,1.6,6.2);
-      for(let i=0;i<5;i++)piece('box',slate,(i-2)*1.2,14.4,-.6,.45,1.6,5.4);
+      // Cooling fins on a raised block, a light under their front, and markers between the barrels.
+      const fz=t.level===3?2.2:-.4;
+      piece('box',navy,0,12.9,fz,6.4,1.6,6.2);
+      for(let i=0;i<5;i++)piece('box',slate,(i-2)*1.2,14.4,fz-.2,.45,1.6,5.4);
       piece('box',glow,0,10.9,7.72,2.6,.5,.2,light);
-      piece('box',glow,0,8.2,8.15,.9,.5,.2,light);
-      // Armored side plates with four slanted light strips.
+      for(let i=1;i<L.barrels.length;i++)piece('box',glow,(L.barrels[i-1]+L.barrels[i])/2,8.2,8.15,.9,.5,.2,light);
       for(const side of [-1,1]){
         piece('box',armor,side*(h+1.2),4.9,3.4,.9,7,10.2);
-        for(let j=0;j<4;j++)piece('box',glow,side*(h+1.7),4.9,1.6+1.1*j,.2,3,.45,light,rot(V(1,0,0),.42));
+        if(t.level===2){
+          // Four slanted light strips.
+          for(let j=0;j<4;j++)piece('box',glow,side*(h+1.7),4.9,1.6+1.1*j,.2,3,.45,light,rot(V(1,0,0),.42));
+        }else{
+          // Dark slits, an orange marker on the upper edge, and a double light strip low at the back.
+          for(let j=0;j<4;j++)piece('box',navy,side*(h+1.7),5.6,3.4+1.1*j,.2,2.6,.45,metal,rot(V(1,0,0),.42));
+          piece('box',amber,side*(h+1.7),8,6.6,.2,.6,2.2,light);
+          for(const y of [2.4,3.4])piece('box',glow,side*(h+1.7),y,-.2,.2,.5,4.4,light);
+        }
       }
+    }
+    if(t.level===3){
+      // The ammunition box behind the fins: cyan vents on top, orange corners and a grille at the back.
+      piece('box',navy,0,13.6,-5,9,5.6,6.6);
+      piece('box',slate,0,16.5,-5,8.2,.3,5.8);
+      for(const x of [-2.2,-.75,.75,2.2])piece('box',glow,x,16.7,-4.6,.55,.15,2.8,light);
+      for(const side of [-1,1]){
+        piece('box',amber,side*4.1,15.6,-8.1,1.4,1.6,.6,light);
+        piece('box',amber,side*4.1,11.6,-8.1,1.4,1.2,.6,light);
+        piece('box',slate,side*4.6,13.6,-5,.3,4.6,5.6);
+      }
+      for(let i=0;i<4;i++)piece('box',slate,0,12.2+i*1.05,-8.35,5.2,.45,.3);
     }
     // The barrels: a collar, a square tube with light strips, and a heavier tip block.
     piece('box',slate,0,5.2,8.8,L.barrels.at(-1)-L.barrels[0]+L.tube+2,5.4,2.6);
@@ -511,9 +534,7 @@ function createBoard3D(canvas,input){
     rod(mid,ram,.75,0xdfe7f1);
   }
   function tower(p,s,t){
-    if(t.id===0&&GUN_LEVEL[t.level])return gun(p,s,t);
-    // Models without barrel tips shoot from above the pad.
-    delete t.tips3;
+    if(t.id===0)return gun(p,s,t);
     const c=types[t.id].color,l=t.level,trim=l===3?gold:l===2?ice:steel;
     const base=offset(p,0,14,0),target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
     const dir=delta(base,target).normalize();
@@ -523,20 +544,7 @@ function createBoard3D(canvas,input){
     ring(offset(p,0,7,0),Y,12,c);
     part('ball',trim,base,V(10,10,10));
     const recoil=clamp((t.cooldown-types[t.id].delay+.13)/.13,0,1)*3;
-    if(t.id===0){
-      // Mint rail turrets with independently visible barrel sleeves.
-      piece('box',0x116960,0,0,2,18,11,14);
-      for(const side of [-1,1]){
-        piece('box',trim,side*9,0,0,4,13,16);
-        piece('box',c,side*9,1,8,3,8,1,light);
-      }
-      for(const x of barrels[l]){
-        rod(to(x,0,6),to(x,0,24-recoil),2.6,0x152645);
-        rod(to(x,0,14),to(x,0,20-recoil),2.88,trim);
-        ring(to(x,0,23-recoil),dir,2.8,c,true);
-      }
-      piece('box',c,0,6,1,9,2,11,light);
-    }else if(t.id===1){
+    if(t.id===1){
       // Heavy launcher, armored side pods and orange warheads.
       piece('box',0x80391e,0,0,1,22,15,16);
       for(let j=0;j<l;j++){
