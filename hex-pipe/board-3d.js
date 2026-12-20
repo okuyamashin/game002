@@ -57,6 +57,37 @@ function createBoard3D(canvas,input){
     geometry.computeVertexNormals();
     return geometry;
   }
+  // A film stretched over each face of a frame and blown outward. Each face is
+  // its own cushion: it rises steeply from the frame and is nearly flat across
+  // the middle, and the cushions meet the frame in sharp creases.
+  const PUFF=.17;
+  const bulge=(a,b,c)=>PUFF*Math.pow(27*a*b*c,.4);
+  function cushions(frame,steps=10){
+    const at=frame.getAttribute('position'),points=[],index=[];
+    const v=[0,1,2].map(()=>V());
+    for(let j=0;j<at.count;j+=3){
+      v.forEach((x,k)=>x.fromBufferAttribute(at,j+k));
+      const n=delta(v[0],v[1]).cross(delta(v[0],v[2])).normalize(),first=points.length/3,row=[];
+      for(let r=0;r<=steps;r++){
+        row[r]=points.length/3;
+        for(let c=0;c<=steps-r;c++){
+          const a=r/steps,b=c/steps,w=1-a-b,p=V().addScaledVector(v[0],w).addScaledVector(v[1],a).addScaledVector(v[2],b);
+          p.addScaledVector(n,bulge(Math.max(w,0),a,b));
+          points.push(p.x,p.y,p.z);
+        }
+      }
+      for(let r=0;r<steps;r++)for(let c=0;c<steps-r;c++){
+        const i=row[r]+c,down=row[r+1]+c;
+        index.push(i,down,i+1);
+        if(c<steps-r-1)index.push(i+1,down,down+1);
+      }
+    }
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    return geometry;
+  }
   // Flat-shaded copies, so each facet catches the light as one sharp plane.
   function facets(geometry){
     const flat=geometry.toNonIndexed();
@@ -71,7 +102,8 @@ function createBoard3D(canvas,input){
     drum:new T.CylinderGeometry(1,1,1,16),bolt:new T.CylinderGeometry(1,1,1,6),
     nose:new T.CylinderGeometry(.035,1,1,10),ring:new T.TorusGeometry(1,.045,4,6),
     rim:new T.TorusGeometry(1,.12,4,6),hoop:new T.TorusGeometry(1,.16,6,24),hairline:new T.TorusGeometry(1,.04,6,48),
-    tube:new T.CylinderGeometry(1,1,1,40,1,true),octagon:facets(new T.CylinderGeometry(1,1,1,8)),gem:bipyramid(.62)
+    tube:new T.CylinderGeometry(1,1,1,40,1,true),octagon:facets(new T.CylinderGeometry(1,1,1,8)),gem:bipyramid(.62),
+    pod:cushions(bipyramid(.62))
   };
   const metal=new T.MeshPhongMaterial({shininess:70,specular:0x8fb4e6,flatShading:true});
   const light=new T.MeshBasicMaterial();
@@ -98,6 +130,32 @@ function createBoard3D(canvas,input){
       }`
   });
   const crystal=new T.MeshPhongMaterial({transparent:true,opacity:.3,depthWrite:false,flatShading:true,shininess:40,specular:0x2f5a8c});
+  // The blown film: smooth, glossy and clear, brightest where it curves away.
+  // Like the pipes' glass it clears in the middle and brightens toward its slopes,
+  // so the curve of each cushion reads as a rim of light and a glossy highlight.
+  const film=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    vertexShader:`
+      varying vec3 n,v,c;
+      void main(){
+        vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);
+        n=normalize(normalMatrix*mat3(instanceMatrix)*normal);
+        v=-p.xyz;
+        c=vec3(1.);
+        #ifdef USE_INSTANCING_COLOR
+          c=instanceColor;
+        #endif
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader:`
+      varying vec3 n,v,c;
+      void main(){
+        vec3 N=normalize(n),E=normalize(v);
+        float f=pow(1.-abs(dot(N,E)),2.2);
+        float gloss=pow(max(0.,dot(N,normalize(E+normalize(vec3(-.4,.9,.55))))),60.);
+        gl_FragColor=vec4(mix(c*1.25,vec3(.8,.97,1.),.75*f+gloss),.22+.6*f+.5*gloss);
+      }`
+  });
   // The inner core is see-through too, so units and blasts inside a station stay visible.
   const core=new T.MeshPhongMaterial({transparent:true,opacity:.2,depthWrite:false,flatShading:true,shininess:40,specular:0x2f5a8c});
   const pools=new Map(),matrix=new T.Matrix4(),paint=new T.Color(),identity=new T.Quaternion();
@@ -137,7 +195,7 @@ function createBoard3D(canvas,input){
   function station(p,i){
     const q=identity;
     const accent=[0x59caff,0x45f6ec,0x64acff,0x939aff,0x40dcff][i];
-    part('gem',[0x14559a,0x087f97,0x244aaa,0x4539a7,0x0e658f][i],p,V(61,61,61),q,crystal);
+    part('pod',[0x14559a,0x087f97,0x244aaa,0x4539a7,0x0e658f][i],p,V(61,61,61),q,film);
     part('gem',0x123a78,p,V(44,44,44),q,core);
     const vertex=j=>V().fromBufferAttribute(edgeData,j).multiplyScalar(61).applyQuaternion(q).add(p);
     const corners=new Map();
@@ -171,16 +229,21 @@ function createBoard3D(canvas,input){
     for(let j=0;j<at.count;j+=3){
       v.forEach((x,k)=>x.fromBufferAttribute(at,j+k).multiplyScalar(STATION));
       const n=delta(v[0],v[1]).cross(delta(v[0],v[2])).normalize();
-      faces.push({n,d:n.dot(v[0])});
+      faces.push({n,d:n.dot(v[0]),v:v.map(x=>x.clone())});
     }
   }
-  // The face a ray from the centre leaves through: its distance and its outward normal.
+  // The face a ray from the centre leaves through: its distance to the blown film
+  // and the face's outward normal. The film's rise is read where the ray meets the
+  // flat face, and the ray is carried on through it.
   function surface(u){
-    let best={d:Infinity,n:Y};
+    let best={d:Infinity,n:Y,f:null};
     for(const f of faces){
       const c=f.n.dot(u);
-      if(c>1e-6&&f.d/c<best.d)best={d:f.d/c,n:f.n};
+      if(c>1e-6&&f.d/c<best.d)best={d:f.d/c,n:f.n,f};
     }
+    const w=new T.Vector3();
+    new T.Triangle(...best.f.v).getBarycoord(u.clone().multiplyScalar(best.d),w);
+    best.d+=bulge(...w.toArray().map(x=>Math.max(x,0)))*STATION/best.n.dot(u);
     return best;
   }
   // Pipes: one plain glass cylinder each, with thin rings of light at even steps.
