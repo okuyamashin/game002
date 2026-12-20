@@ -70,7 +70,7 @@ function createBoard3D(canvas,input){
     pipe:facets(new T.CylinderGeometry(1,1,1,6,1,true)),hexdrum:facets(new T.CylinderGeometry(1,1,1,6)),
     drum:new T.CylinderGeometry(1,1,1,16),bolt:new T.CylinderGeometry(1,1,1,6),
     nose:new T.CylinderGeometry(.035,1,1,10),ring:new T.TorusGeometry(1,.045,4,6),
-    rim:new T.TorusGeometry(1,.12,4,6),gem:bipyramid(.62)
+    rim:new T.TorusGeometry(1,.12,4,6),hoop:new T.TorusGeometry(1,.16,6,24),gem:bipyramid(.62)
   };
   const metal=new T.MeshPhongMaterial({shininess:70,specular:0x8fb4e6,flatShading:true});
   const light=new T.MeshBasicMaterial();
@@ -533,8 +533,73 @@ function createBoard3D(canvas,input){
     rod(lerp(foot,ram,.42),lerp(foot,ram,.48),1.55,glow,light);
     rod(mid,ram,.75,0xdfe7f1);
   }
+  /* ---------- Cannon, level 1 (design/cannon-sheet.png) ---------- */
+  // A mortar: a taller hexagonal plinth with orange hazard emblems, a turntable
+  // with an orange light ring, and a U-shaped yoke holding a round dark bowl by two
+  // glowing hubs. The bowl's mouth is a ring of orange blocks with light dashes and
+  // a glowing core inside. It turns toward the target and fires high, so a farther
+  // target lowers it a little; it kicks back along its axis on each shot.
+  const MORTAR={rust:0xc8642c,flame:0xffa23a,core:0xffd36b,pivot:18,mouth:5.2};
+  function cannon(p,s,t){
+    const top=offset(p,0,1.5,0),{armor,navy,slate,glow}=GUN,{rust,flame,core,pivot,mouth}=MORTAR;
+    const target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
+    const to3=delta(offset(top,0,pivot,0),target),reach=Math.hypot(to3.x,to3.z);
+    const k=1-Math.exp(-frameDt*9),yawGoal=Math.atan2(to3.x,to3.z),pitchGoal=clamp(1.15-reach/420,.72,1.05);
+    t.yaw3=t.yaw3===undefined?yawGoal:ease(t.yaw3,yawGoal,k);
+    t.pitch3=t.pitch3===undefined?pitchGoal:t.pitch3+(pitchGoal-t.pitch3)*k;
+    // Plinth: a dark foot with cyan strips, a light band with hazard emblems, a chamfered top.
+    drum(offset(top,0,1.5,0),12.6,3,navy);
+    drum(offset(top,0,5.4,0),12,4.8,armor);
+    drum(offset(top,0,8.3,0),10.6,1,armor);
+    for(let i=0;i<6;i++){
+      const a=(i+.5)*TAU/6,face=rot(Y,a),n=V(Math.sin(a),0,Math.cos(a)),at=d=>top.clone().addScaledVector(n,d);
+      part('box',glow,at(10.95).add(V(0,1.5,0)),V(5.6,.7,.3),face,light);
+      if(i%2)continue;
+      // An orange trefoil on a dark hexagonal plate.
+      const plate=at(10.45).add(V(0,5.4,0));
+      part('hexdrum',navy,plate,V(2.1,.3,2.1),face.clone().multiply(rot(V(1,0,0),Math.PI/2)));
+      for(let j=0;j<3;j++){
+        const b=j*TAU/3,off=V(Math.sin(b)*.85,Math.cos(b)*.85,0).applyQuaternion(face);
+        part('box',flame,plate.clone().add(off).addScaledVector(n,.2),V(.95,.95,.15),face.clone().multiply(rot(Z,-b)),light);
+      }
+    }
+    // Turntable with a ring of orange lights, in the yaw frame.
+    const yaw=rot(Y,t.yaw3),base=actor(top,yaw);
+    part('drum',navy,offset(top,0,10,0),V(8.4,2.4,8.4),yaw);
+    for(let i=0;i<10;i++){
+      const a=i*TAU/10;
+      base.piece('box',flame,6.9*Math.sin(a),11.25,6.9*Math.cos(a),2.6,.3,.9,light,rot(Y,a));
+    }
+    part('drum',slate,offset(top,0,11.8,0),V(5.6,1,5.6),yaw);
+    // The U-shaped yoke rises and flares out to the hubs on both sides of the bowl.
+    for(const side of [-1,1]){
+      const a=V(side*4.6,11,0),b=V(side*7.6,pivot,0),d=delta(a,b);
+      base.piece('box',armor,(a.x+b.x)/2,(a.y+b.y)/2,0,1.8,d.length()+1.6,4.2,metal,rot(Z,-Math.atan2(d.x,d.y)));
+      base.piece('drum',navy,side*8.6,pivot,0,2.9,1.4,2.9,metal,rot(Z,Math.PI/2));
+      base.piece('hoop',flame,side*9.35,pivot,0,2,2,2,light,rot(Y,Math.PI/2));
+      base.piece('drum',armor,side*9.4,pivot,0,1.3,.5,1.3,metal,rot(Z,Math.PI/2));
+      base.piece('drum',slate,side*6.2,pivot,0,2,2.2,2,metal,rot(Z,Math.PI/2));
+    }
+    // The bowl, in the pitch frame around the hubs, sliding back along its axis on a shot.
+    const r=kick(t,0)*.55,bowl=actor(base.to(0,pivot,0),yaw.clone().multiply(rot(V(1,0,0),-t.pitch3))),{piece}=bowl;
+    const axial=rot(V(1,0,0),Math.PI/2);
+    piece('ball',navy,0,0,-1.6-r,5.4,5.4,4);
+    piece('drum',slate,0,0,.9-r,5.7,1.6,5.7,metal,axial);
+    piece('drum',navy,0,0,2.1-r,4.6,2.6,4.6,metal,axial);
+    piece('drum',flame,0,0,3.42-r,4.3,.08,4.3,light,axial);
+    piece('drum',core,0,0,3.46-r,2.1,.08,2.1,light,axial);
+    for(let i=0;i<12;i++){
+      const a=(i+.5)*TAU/12,x=mouth*Math.sin(a),y=mouth*Math.cos(a),turn=rot(Z,-a);
+      piece('box',rust,x,y,3.4-r,2.75,1.7,2.6,metal,turn);
+      piece('box',flame,x*1.02,y*1.02,4.72-r,1.5,.38,.12,light,turn);
+    }
+    t.tips3=[bowl.to(0,0,4.8-r)];
+  }
   function tower(p,s,t){
     if(t.id===0)return gun(p,s,t);
+    if(t.id===1&&t.level===1)return cannon(p,s,t);
+    // Models without a recorded muzzle shoot from above the pad.
+    delete t.tips3;
     const c=types[t.id].color,l=t.level,trim=l===3?gold:l===2?ice:steel;
     const base=offset(p,0,14,0),target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
     const dir=delta(base,target).normalize();
@@ -847,7 +912,7 @@ function createBoard3D(canvas,input){
       if(t){
         t.shotAt=clock;
         // Barrels take turns: this one kicks back, and the shot leaves from its tip.
-        if(f.kind==='bullet'&&t.tips3){
+        if((f.kind==='bullet'||f.kind==='missile')&&t.tips3){
           const i=t.turn3=((t.turn3??-1)+1)%t.tips3.length;
           (t.fired3??=[])[i]=clock;
           f.from3=t.tips3[i].clone();
@@ -949,7 +1014,7 @@ function createBoard3D(canvas,input){
   }
   // The same arc as the missile drawn on the overlay.
   function missileAt(f){
-    const from=muzzle(f.x,f.y),to=onPath(f.target.d),u=1-f.life/f.max;
+    const from=f.from3||muzzle(f.x,f.y),to=onPath(f.target.d),u=1-f.life/f.max;
     return offset(lerp(from,to,u),0,4*(40+from.distanceTo(to)*.15)*u*(1-u),0);
   }
 
