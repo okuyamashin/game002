@@ -137,29 +137,98 @@ function createBoard3D(canvas,input){
   const light=new T.MeshBasicMaterial();
   // A dull finish for broad decks, which would otherwise flare white under the sky light.
   const matte=new T.MeshLambertMaterial({flatShading:true});
+  // The theme's see-through pattern, drawn once into a small repeating tile:
+  // a honeycomb mesh, pen hatching or leaf veins. Only its alpha is used.
+  function patternTile(kind){
+    const c=document.createElement('canvas'),x=c.getContext('2d');
+    let aspect=1;
+    if(kind==='honeycomb'){
+      const s=32,hh=Math.sqrt(3)*s;
+      c.width=3*s;c.height=Math.round(hh);aspect=3*s/hh;
+      x.strokeStyle='#fff';x.lineWidth=2.2;
+      for(let i=-1;i<=2;i++)for(let j=-1;j<=1;j++){
+        const cx=i*1.5*s,cy=j*hh+(i%2?hh/2:0);
+        x.beginPath();
+        for(let k=0;k<=6;k++)x.lineTo(cx+s*Math.cos(k*TAU/6),cy+s*Math.sin(k*TAU/6));
+        x.stroke();
+      }
+    }else if(kind==='hatch'){
+      c.width=c.height=64;
+      x.strokeStyle='#fff';x.lineWidth=2.4;
+      for(let k=-2;k<=2;k++){x.beginPath();x.moveTo(k*32,0);x.lineTo(k*32+64,64);x.stroke()}
+    }else{
+      c.width=c.height=256;
+      let seed=7;const rnd=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+      x.strokeStyle='#fff';x.fillStyle='#ffffff30';
+      for(let i=0;i<9;i++){
+        const px=rnd()*256,py=rnd()*256,a=rnd()*TAU,L=26+rnd()*22;
+        for(const ox of [-256,0,256])for(const oy of [-256,0,256]){
+          x.save();x.translate(px+ox,py+oy);x.rotate(a);
+          x.beginPath();x.moveTo(-L,0);x.quadraticCurveTo(0,-L*.5,L,0);x.quadraticCurveTo(0,L*.5,-L,0);
+          x.fill();x.lineWidth=1.6;x.stroke();
+          x.lineWidth=1.2;x.beginPath();x.moveTo(-L,0);x.lineTo(L*.9,0);
+          for(let v=-.6;v<=.6;v+=.3){x.moveTo(v*L,0);x.lineTo(v*L+L*.22,-L*.24);x.moveTo(v*L,0);x.lineTo(v*L+L*.22,L*.24)}
+          x.stroke();x.restore();
+        }
+      }
+    }
+    const texture=new T.CanvasTexture(c);
+    texture.wrapS=texture.wrapT=T.RepeatWrapping;
+    texture.anisotropy=4;
+    return {texture,aspect};
+  }
+  // Shared by the glass and the film. A fragment reads the tile three ways from its
+  // world position and blends them by its normal, so no surface needs its own map.
+  const pattern={pat:{value:null},tile:{value:new T.Vector2(1,1)},ptint:{value:new T.Vector3()},pstrength:{value:0}};
+  function usePattern(P){
+    pattern.pat.value?.dispose();
+    const {texture,aspect}=patternTile(P.kind);
+    pattern.pat.value=texture;
+    pattern.tile.value.set(P.size*aspect,P.size);
+    pattern.ptint.value.set(...P.tint);pattern.pstrength.value=P.strength;
+  }
+  const patternVertex=`
+      varying vec3 wp,wn;
+      void worldOf(vec3 position,vec3 normal){
+        wp=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
+        wn=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);
+      }`;
+  const patternFragment=`
+      uniform sampler2D pat;
+      uniform vec2 tile;
+      uniform vec3 ptint;
+      uniform float pstrength;
+      varying vec3 wp,wn;
+      float patternAt(){
+        vec3 w=pow(abs(normalize(wn)),vec3(4.));w/=w.x+w.y+w.z;
+        return pstrength*(texture2D(pat,wp.zy/tile).a*w.x+texture2D(pat,wp.xz/tile).a*w.y+texture2D(pat,wp.xy/tile).a*w.z);
+      }`;
   // Grazing angles reflect more light, leaving the centre of the tube clear.
   const glass=new T.ShaderMaterial({
     transparent:true,depthWrite:false,
-    uniforms:{base:{value:new T.Vector3()},rim:{value:new T.Vector3()},alpha:{value:1}},
-    vertexShader:`
+    uniforms:{base:{value:new T.Vector3()},rim:{value:new T.Vector3()},alpha:{value:1},...pattern},
+    vertexShader:patternVertex+`
       varying vec3 n,v;
       void main(){
+        worldOf(position,normal);
         vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);
         n=normalize(normalMatrix*mat3(instanceMatrix)*normal);
         v=-p.xyz;
         gl_Position=projectionMatrix*p;
       }`,
-    fragmentShader:`
+    fragmentShader:patternFragment+`
       uniform vec3 base,rim;
       uniform float alpha;
       varying vec3 n,v;
       void main(){
+        float m=patternAt();
         vec3 N=normalize(n);
         float f=pow(1.-abs(dot(N,normalize(v))),1.7);
         float band=pow(max(0.,dot(N,normalize(vec3(-.4,.9,.55)))),12.);
         float stripe=pow(max(0.,1.-abs(dot(N,normalize(v))-.55)),48.);
-        gl_FragColor=vec4(mix(base,rim,clamp(f+.5*band+.4*stripe,0.,1.)),
-          alpha*(.12+.78*f+.38*band+.32*stripe));
+        float a=.12+.78*f+.38*band+.32*stripe;
+        gl_FragColor=vec4(mix(mix(base,rim,clamp(f+.5*band+.4*stripe,0.,1.)),ptint,m),
+          alpha*(a+m*(1.-min(a,1.))*.8));
       }`
   });
   const crystal=new T.MeshPhongMaterial({transparent:true,opacity:.3,depthWrite:false,flatShading:true,shininess:40,specular:0x2f5a8c});
@@ -168,10 +237,11 @@ function createBoard3D(canvas,input){
   // so the curve of each cushion reads as a rim of light and a glossy highlight.
   const film=new T.ShaderMaterial({
     transparent:true,depthWrite:false,
-    uniforms:{rim:{value:new T.Vector3()},gain:{value:1},alpha:{value:1}},
-    vertexShader:`
+    uniforms:{rim:{value:new T.Vector3()},gain:{value:1},alpha:{value:1},...pattern},
+    vertexShader:patternVertex+`
       varying vec3 n,v,c;
       void main(){
+        worldOf(position,normal);
         vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);
         n=normalize(normalMatrix*mat3(instanceMatrix)*normal);
         v=-p.xyz;
@@ -181,7 +251,7 @@ function createBoard3D(canvas,input){
         #endif
         gl_Position=projectionMatrix*p;
       }`,
-    fragmentShader:`
+    fragmentShader:patternFragment+`
       uniform vec3 rim;
       uniform float gain,alpha;
       varying vec3 n,v,c;
@@ -189,7 +259,8 @@ function createBoard3D(canvas,input){
         vec3 N=normalize(n),E=normalize(v);
         float f=pow(1.-abs(dot(N,E)),2.2);
         float gloss=pow(max(0.,dot(N,normalize(E+normalize(vec3(-.4,.9,.55))))),60.);
-        gl_FragColor=vec4(mix(c*gain,rim,clamp(.75*f+gloss,0.,1.)),alpha*(.22+.6*f+.5*gloss));
+        float m=patternAt(),a=.22+.6*f+.5*gloss;
+        gl_FragColor=vec4(mix(mix(c*gain,rim,clamp(.75*f+gloss,0.,1.)),ptint,m),alpha*(a+m*(1.-min(a,1.))*.8));
       }`
   });
   // The inner core is see-through too, so units and blasts inside a station stay visible.
@@ -356,6 +427,7 @@ function createBoard3D(canvas,input){
     glass.uniforms.base.value.set(...S.glass.base);glass.uniforms.rim.value.set(...S.glass.rim);glass.uniforms.alpha.value=S.glass.alpha;
     film.uniforms.rim.value.set(...S.film.rim);film.uniforms.gain.value=S.film.gain;film.uniforms.alpha.value=S.film.alpha;
     core.opacity=S.station.coreOpacity;
+    usePattern(S.pattern);
     building=true;layer=scene;
     nodes.slice(1,-1).forEach(station);
     pipes();decks();portals();

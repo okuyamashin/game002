@@ -225,6 +225,42 @@ html[data-theme=mono]{color-scheme:light;--mint:#111;--navy:#fff;--text:#151515;
 [data-theme=mono] #voiceSettings,[data-theme=mono] #inputSettings,[data-theme=mono] #zones{border-bottom-color:#c8c8c8}
 [data-theme=mono] #radio #previewVoice{color:#151515;border-color:#1b1b1b}
 [data-theme=mono] button:focus-visible{outline-color:#151515}
+/* Forest: moss and timber in place of navy and steel, with a leaf-green accent. */
+html[data-theme=forest]{--mint:#b8f27a;--navy:#0e2216;--text:#f1f8e6;--dim:#a9c29a;--line:#4d7a48}
+[data-theme=forest] body{background:#0e2216}
+[data-theme=forest] header{background:#10261af5;border-bottom-color:#4d7a48;box-shadow:0 4px 16px #050f0866}
+[data-theme=forest] .stat+.stat{border-left-color:#2b4a2c}
+[data-theme=forest] .num small{color:#a3bb92}
+[data-theme=forest] .waveLabel{color:#ffd59a}
+[data-theme=forest] .hudButton,[data-theme=forest] .upgrade,[data-theme=forest] .panel,[data-theme=forest] .progress{background:#17321f;box-shadow:inset 0 1px #ffffff09,0 3px 9px #030a0566}
+[data-theme=forest] #viewMode{color:#cdeeb0}
+[data-theme=forest] #viewMode[aria-pressed=true]{background:#24502a;border-color:#a6e57a;color:#e8ffd0}
+[data-theme=forest] #camera button{background:#0f2416df;color:#e3f2cf;border-color:#4d7a48}
+[data-theme=forest] #camera #tourView{border-color:#5e9a4a}
+[data-theme=forest] #camera #tourView[aria-pressed=true],[data-theme=forest] #voiceToggle[aria-expanded=true],[data-theme=forest] #listen[aria-pressed=true]{background:#2a5224}
+[data-theme=forest] #tip{color:#dcebcc;text-shadow:1px 2px 2px #04100a,-1px -1px 2px #04100a;background:#0b1d10b3}
+[data-theme=forest] footer{background:linear-gradient(transparent,#06120aa6)}
+[data-theme=forest] .card{background:linear-gradient(#20402a,#14291a);border-color:#4d7a48}
+[data-theme=forest] .card.selected{background:linear-gradient(color-mix(in srgb,var(--accent) 14%,#122a18),#12261a)}
+[data-theme=forest] .key{color:#b6cfa5;border-color:#4d7a48;background:#0d1f12}
+[data-theme=forest] .deploy{background:linear-gradient(#cdf78f,#8ed956);border-color:#e4ffbf;box-shadow:0 0 20px #8ed95622;color:#132a0c}
+[data-theme=forest] .progress i{background:#2c5a2a;border-right-color:#b8f27a}
+[data-theme=forest] #upgrade{border-color:#8ed956}
+[data-theme=forest] #overlay{background:#06120ace}
+[data-theme=forest] .panel{background:#14291a;border-color:#5e8a52;box-shadow:0 4px 40px #04100a}
+[data-theme=forest] .panel p{color:#d2e3c4}
+[data-theme=forest] .helpRow{background:#0e2014}
+[data-theme=forest] .helpRow small{color:#b4c9a4}
+[data-theme=forest] #voiceToggle,[data-theme=forest] #radio #previewVoice{border-color:#5e9a4a}
+[data-theme=forest] #radio{background:#0f2416ef;border-bottom-color:#3f6440}
+[data-theme=forest] #radio button,[data-theme=forest] #command{background-color:#1c3a22;border-color:#4d7a48}
+[data-theme=forest] #command{background:#0a1a0e}
+[data-theme=forest] #command::placeholder{color:#9db58c}
+[data-theme=forest] #heard{color:#b9d0a8}
+[data-theme=forest] #guide{background:#14291a;border-color:#4d7a48;box-shadow:0 8px 30px #04100acc}
+[data-theme=forest] #guide select{background:#0a1a0e;border-color:#4d7a48}
+[data-theme=forest] #radio #guideButton,[data-theme=forest] #guide label,[data-theme=forest] #zones b,[data-theme=forest] #guide dd,[data-theme=forest] #guide small{color:#c8dcb8}
+[data-theme=forest] #voiceSettings,[data-theme=forest] #inputSettings,[data-theme=forest] #zones{border-bottom-color:#3f6440}
 </style>
 </head>
 <body>
@@ -317,11 +353,11 @@ html[data-theme=mono]{color-scheme:light;--mint:#111;--navy:#fff;--text:#151515;
 <button class="upgrade" id="reset">最初からやり直す</button>
 </section></div>
 </main>
-<script src="theme.js?v=71b7fa4"></script>
-<script src="local-voice.js?v=71b7fa4"></script>
-<script src="blast-audio.js?v=71b7fa4"></script>
+<script src="theme.js?v=a06743d"></script>
+<script src="local-voice.js?v=a06743d"></script>
+<script src="blast-audio.js?v=a06743d"></script>
 <script src="vendor/three.min.js"></script>
-<script src="board-3d.js?v=71b7fa4"></script>
+<script src="board-3d.js?v=a06743d"></script>
 <script>
 'use strict';
 const $=s=>document.querySelector(s);
@@ -402,6 +438,7 @@ function scenery(){
   const w=innerWidth,h=innerHeight,rng=random(145),k=Math.min(w,h);
   const g=context($('#space'),w,h,Math.min(devicePixelRatio,2));
   if(theme.id==='mono')return paperScenery(g,w,h,k,rng);
+  if(theme.id==='forest')return forestScenery(g,w,h,k,rng);
   rect(g,grad(g,0,h,'#080e22','#0e1937','#060c20'),0,0,w,h);
   // Soft bands of stardust, with the brightest stars drawn at full resolution.
   g.save();g.translate(.5*w,.45*h);g.rotate(-.32);
@@ -450,6 +487,45 @@ function scenery(){
     }
   }
   for(const [x,y,z] of ROCKS)rock(x*w,y*h,z*k);
+}
+// Forest: a woodland floor seen from above, in dappled sunlight. A great tree
+// stands where the planet was and bushes where the rocks were; fallen leaves and
+// drifting pollen take the place of stars.
+function leaf(g,x,y,size,angle,c){
+  g.save();g.translate(x,y);g.rotate(angle);
+  g.beginPath();g.moveTo(-size,0);g.quadraticCurveTo(0,-size*.55,size,0);g.quadraticCurveTo(0,size*.55,-size,0);
+  g.fillStyle=c;g.fill();
+  line(g,'#00000033',-size*.8,0,size*.8,0,Math.max(.4,size*.08));
+  g.restore();
+}
+function canopy(g,x,y,r,rng){
+  glow(g,x+r*.18,y+r*.22,r*1.35,'#02080488');
+  const greens=['#1f4a1e','#2a5e24','#36702a','#3f7f2e','#4d9234','#5ea63c'];
+  for(let i=0;i<Math.round(26+r/3);i++){
+    const a=rng()*TAU,d=r*Math.sqrt(rng())*.8,s=r*(.22+rng()*.22);
+    const cx=x+Math.cos(a)*d,cy=y+Math.sin(a)*d,shade=clamp(Math.round(2+(-Math.cos(a+.8)*d/r)*3+rng()*2),0,5);
+    disc(g,greens[shade],cx,cy,s);
+    for(let j=0;j<3;j++)leaf(g,cx+(rng()-.5)*s,cy+(rng()-.5)*s,s*.32,rng()*TAU,greens[Math.min(5,shade+1)]);
+  }
+  glow(g,x-r*.35,y-r*.35,r*.7,'#e8ff9a2a');
+}
+function forestScenery(g,w,h,k,rng){
+  rect(g,grad(g,0,h,'#0c2014','#163a20','#0a1c10'),0,0,w,h);
+  for(let i=0;i<70;i++)glow(g,w*rng(),h*rng(),(.08+rng()*.25)*k,i%3?'#2f6a2a1e':'#05100a40');
+  // Sunlight falling through the canopy.
+  for(let i=0;i<26;i++)glow(g,w*rng(),h*rng(),(.04+rng()*.12)*k,'#ffe9a01c');
+  const fallen=['#3f7a2e','#5d9a36','#8a9a2e','#a86a28','#2e5a26','#c08a2e'];
+  for(let i=0;i<w*h/2600;i++){
+    g.globalAlpha=.35+rng()*.45;
+    leaf(g,w*rng(),h*rng(),3+rng()*6,rng()*TAU,fallen[Math.floor(rng()*fallen.length)]);
+  }
+  g.globalAlpha=1;
+  for(let i=0;i<w*h/14000;i++){
+    const x=w*rng(),y=h*rng(),s=rng();
+    glow(g,x,y,4+s*7,'#f6ff9a50');disc(g,'#fbffd0',x,y,.6+s*.9);
+  }
+  canopy(g,.061*w,h*.285,k*.15,rng);
+  for(const [x,y,z] of ROCKS)canopy(g,x*w,y*h,z*k*1.1,rng);
 }
 // Monochrome: the same sky drawn as a pen sketch on paper. Stars are small ticks,
 // the planet a ruled circle and the rocks faceted outlines.
@@ -582,6 +658,7 @@ function pipe(g){
 }
 function socket(g,x,y,on){
   if(theme.id==='mono')return oct(g,on?'#f0f0ee':'#ffffff',x,y,16.5,on?'#000':'#1b1b1b',on?1.8:1);
+  if(theme.id==='forest')return forestSocket(g,x,y,on);
   oct(g,ink,x,y+1.6,16.6,ink,1.5);
   oct(g,grad(g,y-16,32,'#385986','#182948'),x,y,16.5,on?'#9fffe4':'#93b8e3',1.1);
   oct(g,on?'#16564e':'#10203b',x,y,13.3,'#07142a',1.1);
@@ -605,6 +682,7 @@ function terminal(g,x,y,entry){
 }
 function gem(g,x,y){
   if(theme.id==='mono')return poly(g,'#ffffff',[[x,y-20],[x+13,y-2],[x,y+19],[x-13,y-2]],'#1d7fc0',1.4);
+  if(theme.id==='forest')return sprout(g,x,y);
   glow(g,x,y,29,'#0edcff98');
   const pt=(c,...points)=>poly(g,c,points.map(([a,b])=>[x+a,y+b]));
   pt('#afffff',[0,-20],[13,-2],[0,19],[-13,-2]);
@@ -662,9 +740,97 @@ function paperTerminal(g,x,y,entry){
     stroke(g,main,1.6);
   }
 }
+// Forest board parts: mossy stone platforms, a stream in a timber flume, stump
+// sockets, a red burrow for the entrance and a glowing sprout at the exit.
+function forestPlatform(g,x,y){
+  const rng=random(round(x*7+y));
+  g.save();g.translate(x,y);
+  glow(g,0,0,125,'#7ad04a30');
+  hex(g,'#06100a',0,6,88);
+  hex(g,grad(g,-86,172,'#7d8a74','#3a4636'),0,0,86,'#b3c2a6',1.1);
+  hex(g,grad(g,-74,148,'#46553f','#2b372a'),0,0,74,'#5d6e55',.8);
+  g.save();
+  g.beginPath();for(let i=0;i<6;i++)g.lineTo(86*Math.sin(i*TAU/6),86*Math.cos(i*TAU/6));g.closePath();g.clip();
+  for(let i=0;i<18;i++){
+    const a=rng()*TAU,d=40+rng()*48;
+    glow(g,Math.cos(a)*d,Math.sin(a)*d,10+rng()*18,i%2?'#6aa83a99':'#3f7a2a99');
+  }
+  g.restore();
+  hex(g,grad(g,-51,102,'#56664d','#323f2e'),0,0,51,'#82967a',.7);
+  for(let j=0;j<6;j++){
+    g.rotate(TAU/6);
+    line(g,'#1d2619',0,-74,0,-51,1.6);
+    for(const k of [-1,1]){
+      disc(g,'#f4e27a',63,24*k,1.6);disc(g,'#fff8c8',63,24*k,.7);
+      line(g,'#24321f',48,14*k,56,18*k,1.4);
+    }
+  }
+  g.restore()
+}
+function forestPipe(g){
+  g.save();g.lineJoin='round';
+  trace(g,path);
+  for(const [w,c] of [[33,'#140d06'],[30,'#7a5530'],[27,'#5a3c20'],[23,'#2a1a0c'],[20,'#1f5a55'],[16,'#2f7f74'],[10,'#3f9a8a'],[4,'#6cc2b2']])stroke(g,c,w);
+  g.restore();
+  for(const s of segments){
+    const p=(d,v)=>[s.x+s.dx*d-s.dy*v,s.y+s.dy*d+s.dx*v];
+    for(let d=19;d<s.len-17;d+=8)for(const k of [-1,1])line(g,'#3a2614',...p(d,12*k),...p(d,14.5*k),.9);
+    const joints=[];
+    if(s!==segments[0])joints.push(edge);
+    if(s!==segments.at(-1))joints.push(s.len-edge);
+    for(const d of joints)for(const k of [-1,1]){
+      poly(g,'#4a3018',[p(d-6,10*k),p(d+6,10*k),p(d+6,18*k),p(d-6,18*k)],'#a07a48',.8);
+      for(const j of [-1,1])disc(g,'#c9a46a',...p(d+3*j,k*14),1.1);
+    }
+    const from=s===segments[0]?46:31,to=s.len-(s===segments.at(-1)?46:31);
+    const n=round((to-from)/29);
+    s.arrows=Array.from({length:n+1},(_,i)=>from+(to-from)*i/n);
+    for(const d of s.arrows)chevron(g,s,d,'#a9e6d6');
+  }
+  for(const [x,y] of centers){
+    disc(g,'#140d06',x,y,15,null);
+    disc(g,'#7a5530',x,y,13.4,'#c9a46a',1);
+    disc(g,'#1f5a55',x,y,9.6,'#3a2614',1);
+    disc(g,'#3f9a8a',x,y,6);
+    glow(g,x,y,22,'#8fe8d055');
+    disc(g,'#d8fff4',x-1.6,y-1.6,1.8);
+  }
+}
+function forestSocket(g,x,y,on){
+  oct(g,'#06100a',x,y+1.8,16.6);
+  oct(g,grad(g,y-16,32,'#8a6238','#4a3018'),x,y,16.5,on?'#e8ff9a':'#b08a58',1.1);
+  oct(g,on?'#3f6a20':'#3a2614',x,y,13.3,'#24170b',1);
+  for(const r of [4,7.5,11])disc(g,'transparent',x,y,r,on?'#9bd860':'#5e4029',.7);
+}
+function forestTerminal(g,x,y,entry){
+  const main=entry?'#ff6a3d':'#e8ff6a',dark=entry?'#5a1e10':'#3e5a10';
+  glow(g,x,y,58,main+'66');
+  oct(g,'#06100a',x,y+2,34);
+  oct(g,grad(g,y-33,66,'#7d8a74','#33402f'),x,y,33,'#b3c2a6',1);
+  oct(g,'#1a2418',x,y,29,'#06100a',1.3);
+  oct(g,dark,x,y,25.5,main,1.5);
+  oct(g,'#0e160c',x,y,22,'#06100a',.7);
+  glow(g,x,y,30,main+'44');
+  for(const k of [-1,1])for(const j of [-1,1])line(g,main,x+19*k,y+27*j,x+27*k,y+19*j,2);
+  if(entry)for(let i=-1;i<=1;i++){
+    trace(g,[[x-4+9*i,y-8],[x+2.5+9*i,y],[x-4+9*i,y+8]]);
+    stroke(g,i===1?'#ffc6a8':main,3);
+  }
+}
+function sprout(g,x,y){
+  glow(g,x,y,28,'#e8ff6a80');
+  line(g,'#6a9a2a',x,y+14,x,y-2,2.2);
+  leaf(g,x-7,y-4,8,-.5,'#b8f05a');leaf(g,x+7,y-8,9,.5+Math.PI,'#d8ff7a');
+  disc(g,'#fbffd0',x,y-12,2.4);
+}
 const base=surface(1,1);
 function cacheBoard(scale){
   const bg=context(base,W,H,scale);
+  if(theme.id==='forest'){
+    centers.forEach(p=>forestPlatform(bg,...p));forestPipe(bg);
+    forestTerminal(bg,...path[0],true);forestTerminal(bg,...path.at(-1),false);
+    return;
+  }
   if(theme.id==='mono'){
     centers.forEach(p=>paperPlatform(bg,...p));paperPipe(bg);
     paperTerminal(bg,...path[0],true);paperTerminal(bg,...path.at(-1),false);
