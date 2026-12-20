@@ -253,6 +253,7 @@ footer{padding:.32em 2vw .7em}
 </section></div>
 </main>
 <script src="local-voice.js"></script>
+<script src="blast-audio.js"></script>
 <script src="vendor/three.min.js"></script>
 <script src="board-3d.js"></script>
 <script>
@@ -928,6 +929,13 @@ function beep(freq,duration=.09,shape='square',end=freq*.68,level=.025){
   vol.gain.value=level;vol.gain.exponentialRampToValueAtTime(.0001,now+duration);
   o.connect(vol).connect(audio.destination);o.start();o.stop(now+duration);
 }
+// Synthesized blasts, panned by where they happen on the board.
+let blasts=null;
+function boom(kind,x,level=1){
+  if(!audible||!audio)return;
+  try{(blasts??=new BlastAudio(audio)).play(kind,(x-W/2)/(W/2)*.6,level)}
+  catch(error){console.error(error)}
+}
 // Resolve damage at firing time as before. Delay only the visible impact.
 function impact(e,damage,lethal){
   if(!e.displayHp)return;
@@ -936,7 +944,8 @@ function impact(e,damage,lethal){
   if(e.displayHp===0){
     effect('pop',e.x,e.y,'#ff7542',.3);
     effect('cash',e.x,e.y,'#ffdf61',.68,{text:'+'+e.reward});
-    beep(680,.1,'triangle',1210,.04);
+    boom(e.boss?'boss':e.tank?'heavy':'kill',e.x);
+    beep(680,.1,'triangle',1210,.018);
   }
 }
 function hit(e,damage,shot){
@@ -950,7 +959,7 @@ function finishShot(f){
   const {x,y}=f.target;
   if(f.kind==='missile'){
     effect('boom',x,y,f.color,.32,{level:f.level});
-    beep(150,.22,'sawtooth',32,.043);
+    boom('missile',x,.8+.15*f.level);
   }else effect('spark',x,y,f.color,.12,{level:f.level});
   for(const {enemy,amount,lethal} of f.hits)impact(enemy,amount,lethal);
 }
@@ -1014,7 +1023,7 @@ function step(dt){
     Object.assign(e,point(e.d));
     if(e.d>=distance){
       e.hp=0;life=Math.max(0,life-(e.boss?10:e.tank?2:1));
-      beep(230,.3,'sawtooth',48);effect('pop',...path.at(-1),'#ff415c',.5);
+      boom('core',path.at(-1)[0]);effect('pop',...path.at(-1),'#ff415c',.5);
     }
   }
   for(const s of slots)if(s.tower)fire(s,dt);
@@ -1156,6 +1165,8 @@ $('#speed').onclick=()=>{speed=speed%3+1;beep(400+speed*90);update()};
 $('#sound').onclick=()=>{
   if(!audio)audio=new AudioContext();
   audio.resume();audible=!audible;icon($('#sound canvas'),audible?'sound':'mute');
+  // Build the blast buffers now, not on the first explosion.
+  if(audible)try{blasts??=new BlastAudio(audio)}catch(error){console.error(error)}
   $('#sound').setAttribute('aria-pressed',audible);
   beep(880,.16,'triangle',1260,.1);
 };
