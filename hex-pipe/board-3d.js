@@ -88,6 +88,26 @@ function createBoard3D(canvas,input){
     geometry.computeVertexNormals();
     return geometry;
   }
+  // A single hexagonal film blown out into a shallow dome, flat sides at top and
+  // bottom, rising along +z. Like the cushions it rises steeply from its frame.
+  function dome(rings=12,spokes=72){
+    const points=[0,0,PUFF*1.4],index=[];
+    const edge=a=>Math.cos(TAU/12)/Math.cos(((a%(TAU/6))+TAU/6)%(TAU/6)-TAU/12);
+    for(let r=1;r<=rings;r++)for(let k=0;k<spokes;k++){
+      const a=k*TAU/spokes,u=r/rings,R=edge(a)*u;
+      points.push(R*Math.cos(a),R*Math.sin(a),PUFF*1.4*Math.pow(Math.max(1-u*u,0),.4));
+    }
+    const at=(r,k)=>r?1+(r-1)*spokes+(k%spokes):0;
+    for(let r=0;r<rings;r++)for(let k=0;k<spokes;k++){
+      if(!r){index.push(0,at(1,k),at(1,k+1));continue}
+      index.push(at(r,k),at(r+1,k),at(r+1,k+1),at(r,k),at(r+1,k+1),at(r,k+1));
+    }
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    return geometry;
+  }
   // Flat-shaded copies, so each facet catches the light as one sharp plane.
   function facets(geometry){
     const flat=geometry.toNonIndexed();
@@ -103,7 +123,7 @@ function createBoard3D(canvas,input){
     nose:new T.CylinderGeometry(.035,1,1,10),ring:new T.TorusGeometry(1,.045,4,6),
     rim:new T.TorusGeometry(1,.12,4,6),hoop:new T.TorusGeometry(1,.16,6,24),hairline:new T.TorusGeometry(1,.04,6,48),
     tube:new T.CylinderGeometry(1,1,1,40,1,true),octagon:facets(new T.CylinderGeometry(1,1,1,8)),gem:bipyramid(.62),
-    pod:cushions(bipyramid(.62))
+    pod:cushions(bipyramid(.62)),dome:dome()
   };
   const metal=new T.MeshPhongMaterial({shininess:70,specular:0x8fb4e6,flatShading:true});
   const light=new T.MeshBasicMaterial();
@@ -241,7 +261,7 @@ function createBoard3D(canvas,input){
   // At a station the pipe passes through the glass shell and plugs into the inner
   // core; where it crosses the shell, a seam of light lies flat on the face, the
   // ellipse that a cylinder cuts through a slanted plane.
-  const PIPE={r:13.5,step:70},CORE=44/STATION;
+  const PIPE={r:13.5,step:70},CORE=44/STATION,GATE={r:30,depth:12};
   function seam(at,axis,n,r){
     const cos=Math.abs(axis.dot(n)),u=axis.clone().addScaledVector(n,-axis.dot(n)).normalize(),v=n.clone().cross(u);
     const q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(u,v,n));
@@ -250,8 +270,8 @@ function createBoard3D(canvas,input){
   for(const [i,{a,b,axis}] of route.entries()){
     const back=axis.clone().negate(),out=[surface(axis),surface(back)];
     // Tube ends: inside the stations on the core's face, or just short of the portals.
-    const p=i?a.clone().addScaledVector(axis,out[0].d*CORE):a.clone().addScaledVector(axis,20);
-    const q=i===5?b.clone().addScaledVector(axis,-20):b.clone().addScaledVector(back,out[1].d*CORE);
+    const p=i?a.clone().addScaledVector(axis,out[0].d*CORE):a.clone().addScaledVector(axis,GATE.depth);
+    const q=i===5?b.clone().addScaledVector(axis,-GATE.depth):b.clone().addScaledVector(back,out[1].d*CORE);
     rod(p,q,PIPE.r,0xffffff,glass,'tube');
     if(i)seam(a.clone().addScaledVector(axis,out[0].d),axis,out[0].n,PIPE.r);
     if(i<5)seam(b.clone().addScaledVector(back,out[1].d),axis,out[1].n,PIPE.r);
@@ -278,14 +298,33 @@ function createBoard3D(canvas,input){
     drum(under,8,3.4,0x1c2c4d);
     part('ring',0x4f9ee8,offset(under,0,-1.75,0),V(8,8,8),hexFlat,light);
   }
-  for(const i of [0,6]){
-    const p=nodes[i],c=i?0x27faff:0xff455d;
-    ring(p,Y,29,steel,true,metal);ring(p,Y,25,c);
-    ring(p,Z,26,c);ring(p,Z,30,dark,true,metal);ring(p,Z,34,c);
-    for(let j=0;j<8;j++){
-      const angle=j*TAU/8;
-      part('box',steel,offset(p,31*Math.cos(angle),31*Math.sin(angle),0),V(7,6,11),rot(Z,angle));
+  // Gates: a hexagonal frame standing across each end of the pipe, flat side
+  // down, with a film blown outward across it. The pipe plugs into a short
+  // collar behind the film. The entrance is red and the exit cyan; rings of light
+  // run across the film each frame, outward at the entrance and inward at the exit.
+  const gates=[0,6].map(i=>{
+    const p=nodes[i],out=i?route[5].axis.clone():route[0].axis.clone().negate();
+    const up=Y.clone().addScaledVector(out,-out.y).normalize(),side=up.clone().cross(out);
+    const q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(side,up,out));
+    return {p,out,q,color:i?0x27faff:0xff455d,film:i?0x0b7f9a:0x8a1d3a,sign:i?-1:1};
+  });
+  for(const {p,out,q,color,film:tone} of gates){
+    const corner=k=>V(Math.cos(k*TAU/6),Math.sin(k*TAU/6),0).multiplyScalar(GATE.r).applyQuaternion(q).add(p);
+    for(let k=0;k<6;k++){
+      const a=corner(k),b=corner(k+1);
+      rod(a,b,2.4,0x0d1c38,metal,'bolt');
+      // A lit line along the frame's front face, so the gate's colour shows from afar.
+      rod(lerp(a,b,.1).addScaledVector(out,2.2),lerp(a,b,.9).addScaledVector(out,2.2),.9,color,light,'bolt');
+      part('cut',steel,a,V(4.4,4.4,4.4),q);
+      part('cut',0xeaffff,a.clone().addScaledVector(out,1.2),V(1.8,1.8,1.8),q,light);
     }
+    // Feet: two struts from the lower corners, splayed back to steady the frame.
+    for(const k of [4,5])rod(corner(k),corner(k).addScaledVector(out,-14).add(V(0,-12,0)),1.4,0x1c2c4d);
+    part('dome',tone,p,V(GATE.r,GATE.r,GATE.r),q,film);
+    // The collar the pipe plugs into, behind the film.
+    const back=p.clone().addScaledVector(out,-GATE.depth/2);
+    part('hexdrum',0x14213d,back,V(GATE.r*.62,GATE.depth,GATE.r*.62),align(Y,out),matte);
+    part('hairline',color,p.clone().addScaledVector(out,-GATE.depth),V(PIPE.r+.6,PIPE.r+.6,PIPE.r*1.4),align(Z,out),light);
   }
   building=false;
 
@@ -1284,7 +1323,15 @@ function createBoard3D(canvas,input){
     step3D(dt);
     for(const mesh of pools.values())if(!mesh.userData.fixed)mesh.count=0;
     layer=traffic;
-    part('cut',0x8ff4ff,offset(nodes[6],0,6+4*Math.sin(clock*2.7),0),V(12,18,12),rot(Y,clock),light);
+    // Rings of light run across each gate's film: outward from the entrance's
+    // centre, inward to the exit's. Each fades as it nears the far edge.
+    for(const {p,out,q,color,sign} of gates)for(let k=0;k<3;k++){
+      let u=(clock*.45+k/3)%1;if(sign<0)u=1-u;
+      const r=GATE.r*(.12+.8*u),lift=GATE.r*PUFF*1.4*Math.pow(Math.max(1-(.12+.8*u)**2,0),.4);
+      const fade=sign>0?1-u:u;
+      part('ring',tint(0x0a1430,color,.25+.75*fade),p.clone().addScaledVector(out,lift+.3),V(r,r,r*.6),q,light);
+    }
+    for(const {p,out,color} of gates)part('ball',color,p.clone().addScaledVector(out,GATE.r*PUFF*1.4+.6),V(2.4,2.4,2.4).multiplyScalar(1+.25*Math.sin(clock*4)),identity,light);
     for(const [s,p] of pads){
       // The deck's rim: a slow breath of light on empty pads, steady under a tower.
       const breath=.5+.5*Math.sin(clock*2.4-p.x*.01);
