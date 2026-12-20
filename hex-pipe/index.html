@@ -44,6 +44,8 @@ button:active{transform:translateY(2px)}
 #camera button{height:2.45em;width:2.45em;background:#0a1831df;color:#d6e8ff;border:1px solid #425b85;border-radius:6px}
 #camera button:disabled{opacity:.5}
 #camera #homeView{width:5em;font-size:.95em}
+#camera #tourView{width:auto;padding:0 .8em;font-size:.95em;color:var(--mint);border-color:#358779;white-space:nowrap}
+#camera #tourView[aria-pressed=true]{background:#15433f;border-color:var(--mint)}
 #camera output{font:600 .95em monospace}
 #tip{align-self:center;justify-content:center;min-height:2.2em;color:#c9d6f3;font-size:.88em;letter-spacing:.05em;text-shadow:1px 2px 2px #030618,-1px -1px 2px #030618;gap:.5em;padding:0 .85em;background:#070e23b3;border-radius:5px}
 #tip b{color:var(--mint)}
@@ -227,6 +229,7 @@ footer{padding:.32em 2vw .7em}
   <canvas id="depth" hidden aria-hidden="true"></canvas>
   <canvas id="board" aria-label="A1〜E4の空きマスを選んでタワーを配置"></canvas>
   <div id="camera" hidden role="group" aria-label="3Dの視点">
+    <button id="tourView" aria-pressed="false" title="タワーを順に巡るカメラ">▶ ツアー</button>
     <button id="zoomOut" aria-label="縮小">−</button>
     <button id="homeView" title="視点をリセット" aria-label="視点をリセット">↺ <output>100%</output></button>
     <button id="zoomIn" aria-label="拡大">＋</button>
@@ -1483,7 +1486,7 @@ function showModal(kind){
     '<p>赤いゲートから来る敵を倒し、青いコアを全5ウェーブ守ろう。ライフが0になると敗北です。</p>'+
     types.map(k=>'<div class="helpRow"><canvas></canvas><div>'+k.name+'<small>'+k.desc+'</small></div></div>').join('')+
     '<p>入口から順にヘキサはA〜E、各ヘキサの空きマスは1〜4です。下のタワーを選び、配置先の番号を押したら「WAVE 開始」。設置済みのタワーか番号を押すと強化・売却できます。</p>'+
-    '<p>3Dではドラッグで回転、ホイールやピンチで拡大・縮小。右ドラッグか2本指で移動し、倍率表示で視点を戻せます。</p>':
+    '<p>3Dではドラッグで回転、ホイールやピンチで拡大・縮小。右ドラッグか2本指で移動し、倍率表示で視点を戻せます。「ツアー」を押すと、カメラが撃っているタワーを順に巡り、タワーの後ろから標的を追います。ドラッグやズームで止まります。</p>':
     '<p>WAVE '+(wave+1)+' / 5　　撃破 '+kills+' 体　　ライフ '+life+'</p>';
   document.querySelectorAll('.helpRow canvas').forEach((c,id)=>paintArt(c,id));
   $('#reset').hidden=kind!=='pause';overlay.hidden=false;

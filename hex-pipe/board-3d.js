@@ -205,6 +205,8 @@ function createBoard3D(canvas,input){
     return {x:(v.x+1)*w/2,y:(1-v.y)*h/2,scale:camera.projectionMatrix.elements[5]*h/(2*depth),depth};
   }
   function frameCamera(){
+    // The tour places the camera itself; only the aspect follows the canvas.
+    if(tour){camera.aspect=w/h;camera.updateProjectionMatrix();return}
     camera.position.setFromSphericalCoords(1550,Math.PI/2-pitch,yaw);
     camera.lookAt(0,0,0);
     if(vertical)camera.rotateZ(Math.PI/2);
@@ -251,6 +253,7 @@ function createBoard3D(canvas,input){
     return closest;
   }
   function release(){
+    stopTour();
     for(const id of touches.keys())if(input.hasPointerCapture(id))input.releasePointerCapture(id);
     touches.clear();hover=null;input.style.cursor='';
   }
@@ -262,6 +265,7 @@ function createBoard3D(canvas,input){
   input.addEventListener('wheel',e=>{
     if(!in3D||modal)return;
     e.preventDefault();
+    stopTour();
     const p=locate(e);
     magnify(Math.exp(-clamp(e.deltaY*(e.deltaMode?18:1),-150,150)*.0025),p.x-w/2,p.y-h/2);
   },{passive:false});
@@ -284,7 +288,7 @@ function createBoard3D(canvas,input){
     }
     const dx=p.x-prev.x,dy=p.y-prev.y;
     if(!dragged&&Math.hypot(dx,dy)<5)return;
-    dragged=true;input.style.cursor='grabbing';hover=null;
+    dragged=true;input.style.cursor='grabbing';hover=null;stopTour();
     const multi=touches.size>1,old=multi&&gesture();
     Object.assign(prev,p);
     if(multi){
@@ -305,9 +309,106 @@ function createBoard3D(canvas,input){
   });
   for(const event of ['lostpointercapture','pointercancel'])
     input.addEventListener(event,e=>{touches.delete(e.pointerId)});
-  $('#zoomIn').onclick=()=>magnify(1.25);
-  $('#zoomOut').onclick=()=>magnify(.8);
-  $('#homeView').onclick=()=>{yaw=panX=panY=0;pitch=.78;zoom=1;frameCamera()};
+  $('#zoomIn').onclick=()=>{stopTour();magnify(1.25)};
+  $('#zoomOut').onclick=()=>{stopTour();magnify(.8)};
+  $('#homeView').onclick=()=>{stopTour();yaw=panX=panY=0;pitch=.78;zoom=1;frameCamera()};
+  $('#tourView').onclick=()=>tour?stopTour():startTour();
+
+  /* ---------- Camera tour ---------- */
+  // Visit the towers in turn. At each, look over its shoulder at its target for a
+  // while, then pull up and away in an arc and swing down onto the next one.
+  const TOUR={fly:2.6,hold:4.5,fov:46,back:115,up:72,side:28};
+  const easeInOut=t=>t<.5?4*t*t*t:1-(-2*t+2)**3/2;
+  let tour=null;
+  // A tower counts as busy if it fired in the last 1.5 s. The game stops counting
+  // down cooldowns between waves, so the time of the last shot is used instead.
+  const busy=t=>clock-(t.shotAt??-99)<1.5;
+  // Behind, above and to one side of the tower (over its shoulder), facing what it
+  // shoots at, or its own hexagon when idle.
+  function towerShot(slot,side=tour.side){
+    const t=slot.tower,base=offset(pads.get(slot),0,16,0);
+    const aim=t.aimPoint&&busy(t)?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[slot.code.charCodeAt(0)-64];
+    const flat=delta(base,aim);flat.y=0;
+    if(flat.lengthSq()<1)flat.set(1,0,0);
+    flat.normalize();
+    const across=V(-flat.z,0,flat.x);
+    return {pos:base.clone().addScaledVector(flat,-TOUR.back).addScaledVector(across,TOUR.side*side).add(V(0,TOUR.up,0)),look:lerp(base,aim,.85)};
+  }
+  // Take the shoulder with more room, away from other towers and the stations.
+  function clearSide(slot){
+    const others=[...slots.filter(s=>s.tower&&s!==slot).map(s=>pads.get(s)),...nodes.slice(1,-1)];
+    const room=side=>{
+      const {pos}=towerShot(slot,side);
+      return Math.min(...others.map(p=>Math.hypot(p.x-pos.x,p.z-pos.z)));
+    };
+    return room(1)>=room(-1)?1:-1;
+  }
+  // With no towers, circle slowly over the board.
+  function overview(){
+    return {pos:V(Math.cos(tour.angle)*820,460,Math.sin(tour.angle)*820),look:V(0,-10,0)};
+  }
+  const liveShot=()=>tour.slot?.tower?towerShot(tour.slot):overview();
+  // Towers that fired in the last second come first; the rest only when all are idle.
+  function nextTower(){
+    const all=slots.filter(s=>s.tower);
+    if(!all.length)return null;
+    const firing=all.filter(s=>busy(s.tower)),pool=firing.length?firing:all;
+    return pool[(pool.indexOf(tour.slot)+1)%pool.length];
+  }
+  function flyTo(slot){
+    Object.assign(tour,{phase:'fly',t:0,slot,A:camera.position.clone(),LA:tour.look.clone(),fovA:camera.fov});
+    tour.side=slot?clearSide(slot):1;
+    const shot=liveShot();
+    tour.goal=shot.pos;tour.goalLook=shot.look;
+  }
+  function startTour(){
+    if(!in3D||tour)return;
+    // Start from what the orbit camera shows: its height on the board plane, and the zoom as a field of view.
+    const dir=camera.getWorldDirection(V()),look=camera.position.clone().addScaledVector(dir,-camera.position.y/Math.min(-.05,dir.y));
+    const fov=2*Math.atan(Math.tan(camera.fov*Math.PI/360)/camera.zoom)*180/Math.PI;
+    camera.clearViewOffset();camera.zoom=1;camera.fov=fov;camera.updateProjectionMatrix();
+    tour={angle:Math.atan2(camera.position.z,camera.position.x),slot:null,look,side:1};
+    flyTo(nextTower());
+    $('#tourView').setAttribute('aria-pressed',true);
+    $('#tourView').textContent='■ 停止';
+    for(const b of ['#zoomIn','#zoomOut'])$(b).disabled=true;
+  }
+  function stopTour(){
+    if(!tour)return;
+    tour=null;
+    camera.fov=26;
+    $('#tourView').setAttribute('aria-pressed',false);
+    $('#tourView').textContent='▶ ツアー';
+    frameCamera();
+  }
+  function updateTour(dt){
+    tour.t+=dt;tour.angle+=dt*.16;
+    if(tour.slot&&!tour.slot.tower)return flyTo(nextTower());
+    // Ease the goal toward the live shot, so a new target turns the view smoothly.
+    const shot=liveShot(),k=1-Math.exp(-dt*2.2);
+    tour.goal.lerp(shot.pos,k);tour.goalLook.lerp(shot.look,k);
+    let pos,look,fov=TOUR.fov;
+    if(tour.phase==='fly'){
+      const u=Math.min(1,tour.t/TOUR.fly),e=easeInOut(u);
+      const A=tour.A,B=tour.goal,mid=lerp(A,B,.5),dist=A.distanceTo(B);
+      // The arc's control point lies above the midpoint and out from the board's centre.
+      const out=V(mid.x,0,mid.z);if(out.lengthSq()<1)out.set(0,0,1);out.normalize();
+      const C=mid.clone().add(V(0,110+.5*dist,0)).addScaledVector(out,.25*dist);
+      pos=A.clone().multiplyScalar((1-e)**2).addScaledVector(C,2*e*(1-e)).addScaledVector(B,e*e);
+      look=lerp(tour.LA,tour.goalLook,easeInOut(clamp(u*1.25-.1,0,1)));
+      fov=tour.fovA+(TOUR.fov-tour.fovA)*e;
+      if(u>=1)Object.assign(tour,{phase:'hold',t:0});
+    }else{
+      pos=tour.goal;look=tour.goalLook;
+      if(tour.t>=TOUR.hold){
+        const next=nextTower();
+        if(next!==tour.slot)flyTo(next);else tour.t=0;
+      }
+    }
+    tour.look.copy(look);
+    camera.position.copy(pos);camera.up.set(0,1,0);camera.lookAt(look);
+    camera.fov=fov;camera.aspect=w/h;camera.updateProjectionMatrix();camera.updateMatrixWorld();
+  }
 
   // Construct in local actor coordinates, with the nose along +Z.
   function actor(p,q){
@@ -634,6 +735,10 @@ function createBoard3D(canvas,input){
   const towerPal={'#56ffcf':'mint','#ffb355':'fire','#cc95ff':'violet'};
   // Turn new 2D effects into 3D blasts the first time they are seen.
   function spawn(f){
+    if(f.kind==='bullet'||f.kind==='missile'||f.kind==='laser'){
+      const from=slots.find(s=>s.x===f.x&&s.y===f.y);
+      if(from?.tower)from.tower.shotAt=clock;
+    }
     if(f.kind==='boom')explode(spot(f.x,f.y),.85+.2*f.level);
     else if(f.kind==='spark')hitSpark(spot(f.x,f.y),'mint',4+2*f.level);
     else if(f.kind==='laser')for(const [x,y] of f.contacts)hitSpark(mapPoint(x,y),'violet',5);
@@ -777,8 +882,12 @@ function createBoard3D(canvas,input){
   // Particles follow game time, so they pause with the game and speed up with it.
   let lastClock=clock;
   // Rebuild the moving parts each frame, render, then paint labels and effects on top.
+  let lastNow=performance.now();
   function draw(g){
     const dt=clamp(clock-lastClock,0,.1);lastClock=clock;
+    const now=performance.now();
+    if(tour)updateTour(clamp((now-lastNow)/1000,0,.1));
+    lastNow=now;
     for(const f of effects)if(!seen.has(f)){seen.add(f);spawn(f)}
     for(const f of effects)if(f.kind==='missile'&&(f.puff=(f.puff||0)-dt)<=0){f.puff=.025;puff(missileAt(f),1.2)}
     step3D(dt);
