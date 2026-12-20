@@ -76,9 +76,34 @@ const THEMES={
       gate:{frame:0x3b2614,foot:0x4a3220,collar:0x2a1c10,spark:0xfff3b0,corner:0x7a5530,
         entry:0xff6a3d,exit:0xe8ff6a,entryFilm:0x6a2a14,exitFilm:0x4a6a14,dim:0x10200c}
     }
+  },
+  // A factory floor: gunmetal plate, rivets, hazard stripes and amber work lights.
+  // The path is a flanged steel pipe; in 3D the film is smoked glass on a grating.
+  mech:{
+    id:'mech',label:'メカ',
+    ui:{
+      icon:'#eef1f5',play:'#1a1405',bracket:'#ffd34d',
+      slot:'#e6e9ee',slotHover:'#ffd34d',slotHalo:'#0b0d10cc',
+      tag:'#16191e',tagSoft:'#16191edd',tagEdge:'#6b7380',shadow:'#050608b0',
+      arrowFlash:'#fff1b8'
+    },
+    scene:{
+      sky:0xf0f4ff,ground:0x2a2d33,skyPower:1,
+      lamps:[[0xffffff,3],[0xffb347,1.7],[0x8fb8ff,1]],
+      glass:{base:[.2,.22,.26],rim:[1,.8,.42],alpha:.9},
+      film:{gain:1.1,rim:[1,.78,.38],alpha:.9},
+      pattern:{kind:'grate',tint:[1,.82,.45],strength:.5,size:14},
+      station:{shell:[0x3a3f47,0x40454d,0x383c44,0x43474f,0x3c4149],accent:[0xffb020,0xffb020,0xffb020,0xffb020,0xffb020],
+        frame:0x15171b,corner:0x8a929e,spark:0xffe08a,core:0x23272e,coreOpacity:.25},
+      seam:0xffb020,band:0xc8ccd2,
+      pad:{deck:0x2a2e35,inner:0x3a3f47,line:0xffb020,hub:0x1c1f24,hubLine:0xffb020,thread:0xffb020,
+        idle:[0x5a4a20,0xffd34d],busy:0xc88a1a,hover:0xffe08a},
+      gate:{frame:0x15171b,foot:0x2a2e35,collar:0x1c1f24,spark:0xffe08a,corner:0x8a929e,
+        entry:0xff3b30,exit:0x3cff7a,entryFilm:0x4a1210,exitFilm:0x123a1c,dim:0x101215}
+    }
   }
 };
-const THEME_ORDER=['deep','mono','forest'];
+const THEME_ORDER=['deep','mono','forest','mech'];
 let theme=THEMES.deep;
 try{theme=THEMES[localStorage.getItem('hex-theme')]||theme}catch(error){}
 document.documentElement.dataset.theme=theme.id;

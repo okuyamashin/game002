@@ -261,6 +261,41 @@ html[data-theme=forest]{--mint:#b8f27a;--navy:#0e2216;--text:#f1f8e6;--dim:#a9c2
 [data-theme=forest] #guide select{background:#0a1a0e;border-color:#4d7a48}
 [data-theme=forest] #radio #guideButton,[data-theme=forest] #guide label,[data-theme=forest] #zones b,[data-theme=forest] #guide dd,[data-theme=forest] #guide small{color:#c8dcb8}
 [data-theme=forest] #voiceSettings,[data-theme=forest] #inputSettings,[data-theme=forest] #zones{border-bottom-color:#3f6440}
+/* Mech: gunmetal plate and amber work lights, with hazard stripes on the main action. */
+html[data-theme=mech]{--mint:#ffc21a;--navy:#16191e;--text:#eef1f5;--dim:#a3abb6;--line:#5a616c}
+[data-theme=mech] body{background:#16191e}
+[data-theme=mech] header{background:linear-gradient(#2a2e35,#1c1f24) padding-box;border-bottom:3px solid transparent;border-image:repeating-linear-gradient(-45deg,#ffc21a 0 10px,#16191e 10px 20px) 3;box-shadow:0 4px 16px #00000080}
+[data-theme=mech] #brand{filter:hue-rotate(-130deg) saturate(1.4) brightness(1.05)}
+[data-theme=mech] .stat+.stat{border-left-color:#3a3f47}
+[data-theme=mech] .num small{color:#9aa3ad}
+[data-theme=mech] .waveLabel{color:#ff9b8a}
+[data-theme=mech] .hudButton,[data-theme=mech] .upgrade,[data-theme=mech] .panel,[data-theme=mech] .progress{background:linear-gradient(#3a3f47,#2a2e35);border-color:#6b7380;box-shadow:inset 0 1px #ffffff1a,0 3px 9px #00000066;border-radius:4px}
+[data-theme=mech] #viewMode{color:#ffd34d}
+[data-theme=mech] #viewMode[aria-pressed=true],[data-theme=mech] #camera #tourView[aria-pressed=true],[data-theme=mech] #voiceToggle[aria-expanded=true],[data-theme=mech] #listen[aria-pressed=true]{background:#4a3a12;border-color:#ffc21a;color:#ffe08a}
+[data-theme=mech] #camera button{background:#22262cdf;color:#e6e9ee;border-color:#6b7380;border-radius:4px}
+[data-theme=mech] #camera #tourView,[data-theme=mech] #voiceToggle,[data-theme=mech] #radio #previewVoice{border-color:#a07a1a}
+[data-theme=mech] #tip{color:#e0e4ea;text-shadow:1px 2px 2px #000,-1px -1px 2px #000;background:#121417c0}
+[data-theme=mech] footer{background:linear-gradient(transparent,#0b0c0ea6)}
+[data-theme=mech] .card{background:linear-gradient(#3a3f47,#262a30);border-color:#6b7380;border-radius:4px}
+[data-theme=mech] .card.selected{background:linear-gradient(color-mix(in srgb,var(--accent) 16%,#2a2e35),#22262c)}
+[data-theme=mech] .key{color:#c8ccd2;border-color:#6b7380;background:#16191e}
+[data-theme=mech] .deploy{background:repeating-linear-gradient(-45deg,#ffc21a 0 14px,#f0b000 14px 28px);border:2px solid #16191e;outline:1px solid #ffc21a;box-shadow:0 0 18px #ffb02033;color:#16191e;border-radius:4px}
+[data-theme=mech] .progress i{background:#4a3a12;border-right-color:#ffc21a}
+[data-theme=mech] #upgrade{border-color:#ffc21a}
+[data-theme=mech] #overlay{background:#0b0c0ed4}
+[data-theme=mech] .panel{background:#22262c;border-color:#ffc21a;box-shadow:0 4px 40px #000}
+[data-theme=mech] .panel p{color:#d0d5dc}
+[data-theme=mech] .helpRow{background:#1a1d22}
+[data-theme=mech] .helpRow small{color:#aab2bd}
+[data-theme=mech] #radio{background:#1c1f24f0;border-bottom-color:#4a515b}
+[data-theme=mech] #radio button,[data-theme=mech] #command{background-color:#2a2e35;border-color:#5a616c;border-radius:4px}
+[data-theme=mech] #command{background:#121417}
+[data-theme=mech] #command::placeholder{color:#8a929e}
+[data-theme=mech] #heard{color:#b8bfc8}
+[data-theme=mech] #guide{background:#22262c;border-color:#6b7380;box-shadow:0 8px 30px #000c;border-radius:4px}
+[data-theme=mech] #guide select{background:#121417;border-color:#5a616c}
+[data-theme=mech] #radio #guideButton,[data-theme=mech] #guide label,[data-theme=mech] #zones b,[data-theme=mech] #guide dd,[data-theme=mech] #guide small{color:#c8ccd2}
+[data-theme=mech] #voiceSettings,[data-theme=mech] #inputSettings,[data-theme=mech] #zones{border-bottom-color:#3a3f47}
 </style>
 </head>
 <body>
@@ -353,11 +388,11 @@ html[data-theme=forest]{--mint:#b8f27a;--navy:#0e2216;--text:#f1f8e6;--dim:#a9c2
 <button class="upgrade" id="reset">最初からやり直す</button>
 </section></div>
 </main>
-<script src="theme.js?v=a06743d"></script>
-<script src="local-voice.js?v=a06743d"></script>
-<script src="blast-audio.js?v=a06743d"></script>
+<script src="theme.js?v=d1fffbd"></script>
+<script src="local-voice.js?v=d1fffbd"></script>
+<script src="blast-audio.js?v=d1fffbd"></script>
 <script src="vendor/three.min.js"></script>
-<script src="board-3d.js?v=a06743d"></script>
+<script src="board-3d.js?v=d1fffbd"></script>
 <script>
 'use strict';
 const $=s=>document.querySelector(s);
@@ -439,6 +474,7 @@ function scenery(){
   const g=context($('#space'),w,h,Math.min(devicePixelRatio,2));
   if(theme.id==='mono')return paperScenery(g,w,h,k,rng);
   if(theme.id==='forest')return forestScenery(g,w,h,k,rng);
+  if(theme.id==='mech')return mechScenery(g,w,h,k,rng);
   rect(g,grad(g,0,h,'#080e22','#0e1937','#060c20'),0,0,w,h);
   // Soft bands of stardust, with the brightest stars drawn at full resolution.
   g.save();g.translate(.5*w,.45*h);g.rotate(-.32);
@@ -526,6 +562,63 @@ function forestScenery(g,w,h,k,rng){
   }
   canopy(g,.061*w,h*.285,k*.15,rng);
   for(const [x,y,z] of ROCKS)canopy(g,x*w,y*h,z*k*1.1,rng);
+}
+// Mech: a factory floor of riveted deck plates, with a great gear where the planet
+// was and smaller gears and nuts where the rocks were.
+function gear(g,x,y,r,teeth,angle,body,edge){
+  g.save();g.translate(x,y);g.rotate(angle);
+  g.beginPath();
+  for(let i=0;i<teeth*2;i++){
+    const a0=i*Math.PI/teeth,a1=(i+1)*Math.PI/teeth,R=i%2?r*.84:r;
+    g.lineTo(R*Math.cos(a0+.08),R*Math.sin(a0+.08));g.lineTo(R*Math.cos(a1-.08),R*Math.sin(a1-.08));
+  }
+  g.closePath();g.fillStyle=body;g.fill();stroke(g,edge,Math.max(.8,r*.03));
+  disc(g,'#00000040',0,0,r*.62);
+  for(let i=0;i<5;i++){
+    const a=i*TAU/5;
+    g.beginPath();g.arc(r*.42*Math.cos(a),r*.42*Math.sin(a),r*.13,0,TAU);g.fillStyle='#0b0c0e';g.fill();
+  }
+  disc(g,body,0,0,r*.24,edge,Math.max(.6,r*.02));
+  disc(g,'#0b0c0e',0,0,r*.1);
+  g.restore();
+}
+function nut(g,x,y,r,angle){
+  g.save();g.translate(x,y);g.rotate(angle);
+  hex(g,grad(g,-r,2*r,'#8a929e','#3a3f47'),0,0,r,'#c8ccd2',Math.max(.6,r*.05));
+  disc(g,'#121417',0,0,r*.48,'#5a616c',Math.max(.5,r*.04));
+  g.restore();
+}
+function mechScenery(g,w,h,k,rng){
+  rect(g,grad(g,0,h,'#1b1e23','#262a31','#15171b'),0,0,w,h);
+  // Deck plates with seams, rivets and a faint tread.
+  const p=Math.max(90,k*.2);
+  for(let x=0;x<w;x+=p)for(let y=0;y<h;y+=p){
+    rect(g,rng()<.5?'#ffffff05':'#00000012',x+2,y+2,p-4,p-4);
+    for(let i=0;i<18;i++){
+      const tx=x+8+rng()*(p-16),ty=y+8+rng()*(p-16);
+      line(g,'#ffffff0d',tx,ty,tx+5,ty-3,1.4);
+    }
+    for(const [a,b] of [[6,6],[p-6,6],[6,p-6],[p-6,p-6]]){disc(g,'#0b0c0e',x+a,y+b+.6,2.4);disc(g,'#6b7380',x+a,y+b,2)}
+    line(g,'#0b0c0e',x,y,x+p,y,2);line(g,'#0b0c0e',x,y,x,y+p,2);
+    line(g,'#ffffff12',x,y+2,x+p,y+2,1);line(g,'#ffffff12',x+2,y,x+2,y+p,1);
+  }
+  // Hazard stripes along the top and bottom of the floor.
+  for(const y of [0,h-10]){
+    g.save();g.beginPath();g.rect(0,y,w,10);g.clip();
+    rect(g,'#16191e',0,y,w,10);
+    for(let x=-20;x<w+20;x+=24)poly(g,'#e0a812',[[x,y+10],[x+12,y],[x+24,y],[x+12,y+10]]);
+    g.restore();
+  }
+  // Amber work lights pooling on the floor.
+  for(let i=0;i<10;i++)glow(g,w*rng(),h*rng(),(.06+rng()*.12)*k,'#ffb02018');
+  const r=k*.13;
+  glow(g,.061*w,h*.285,r*1.6,'#00000080');
+  gear(g,.061*w,h*.285,r,18,.2,grad(g,h*.285-r,2*r,'#7c858f','#3a3f47'),'#c8ccd2');
+  for(const [i,[x,y,z]] of ROCKS.entries()){
+    const R=z*k*.9;
+    if(i%3)gear(g,x*w,y*h,R,10+(i%3)*2,rng()*TAU,grad(g,y*h-R,2*R,'#6b7380','#2f343b'),'#aab2bd');
+    else nut(g,x*w,y*h,R*.8,rng()*TAU);
+  }
 }
 // Monochrome: the same sky drawn as a pen sketch on paper. Stars are small ticks,
 // the planet a ruled circle and the rocks faceted outlines.
@@ -659,6 +752,7 @@ function pipe(g){
 function socket(g,x,y,on){
   if(theme.id==='mono')return oct(g,on?'#f0f0ee':'#ffffff',x,y,16.5,on?'#000':'#1b1b1b',on?1.8:1);
   if(theme.id==='forest')return forestSocket(g,x,y,on);
+  if(theme.id==='mech')return mechSocket(g,x,y,on);
   oct(g,ink,x,y+1.6,16.6,ink,1.5);
   oct(g,grad(g,y-16,32,'#385986','#182948'),x,y,16.5,on?'#9fffe4':'#93b8e3',1.1);
   oct(g,on?'#16564e':'#10203b',x,y,13.3,'#07142a',1.1);
@@ -683,6 +777,7 @@ function terminal(g,x,y,entry){
 function gem(g,x,y){
   if(theme.id==='mono')return poly(g,'#ffffff',[[x,y-20],[x+13,y-2],[x,y+19],[x-13,y-2]],'#1d7fc0',1.4);
   if(theme.id==='forest')return sprout(g,x,y);
+  if(theme.id==='mech'){glow(g,x,y,26,'#3cff7a66');return gear(g,x,y,13,10,clock*1.2,grad(g,y-13,26,'#c8ccd2','#5d646e'),'#3cff7a')}
   glow(g,x,y,29,'#0edcff98');
   const pt=(c,...points)=>poly(g,c,points.map(([a,b])=>[x+a,y+b]));
   pt('#afffff',[0,-20],[13,-2],[0,19],[-13,-2]);
@@ -823,9 +918,93 @@ function sprout(g,x,y){
   leaf(g,x-7,y-4,8,-.5,'#b8f05a');leaf(g,x+7,y-8,9,.5+Math.PI,'#d8ff7a');
   disc(g,'#fbffd0',x,y-12,2.4);
 }
+// Mech board parts: riveted steel platforms ringed with hazard stripes, a flanged
+// steel pipe, bolted ports, red and green signal gates and a turning gear at the exit.
+function mechPlatform(g,x,y){
+  g.save();g.translate(x,y);
+  glow(g,0,0,120,'#ffb0201a');
+  hex(g,'#08090b',0,6,88);
+  hex(g,grad(g,-86,172,'#6b7380','#2c3138'),0,0,86,'#c8ccd2',1.1);
+  // Hazard ring between the rim and the deck.
+  g.save();
+  g.beginPath();
+  for(let i=0;i<6;i++)g.lineTo(80*Math.sin(i*TAU/6),80*Math.cos(i*TAU/6));g.closePath();
+  for(let i=0;i<6;i++)g.lineTo(72*Math.sin(-i*TAU/6),72*Math.cos(-i*TAU/6));g.closePath();
+  g.clip();
+  rect(g,'#16191e',-90,-90,180,180);
+  for(let d=-200;d<200;d+=14)poly(g,'#e0a812',[[d,-90],[d+7,-90],[d+187,90],[d+180,90]]);
+  g.restore();
+  hex(g,grad(g,-72,144,'#4a515b','#2a2e35'),0,0,72,'#16191e',1.2);
+  hex(g,'#23272e',0,0,51,'#5a616c',.8);
+  for(let j=0;j<6;j++){
+    g.rotate(TAU/6);
+    line(g,'#16191e',0,-72,0,-51,1.6);line(g,'#ffffff14',1.5,-72,1.5,-51,.8);
+    for(const k of [-1,1]){disc(g,'#0b0c0e',k*34,-77.6,2);disc(g,'#aab2bd',k*34,-78,1.5)}
+    for(const k of [-1,1]){disc(g,'#0b0c0e',k*14,-59.6,1.6);disc(g,'#8a929e',k*14,-60,1.2)}
+  }
+  g.restore()
+}
+function mechPipe(g){
+  g.save();g.lineJoin='round';
+  trace(g,path);
+  for(const [w,c] of [[33,'#0b0c0e'],[30,'#9aa3ad'],[26,'#5d646e'],[22,'#2a2e35'],[18,'#3a3f47'],[11,'#4a515b'],[4,'#7c858f']])stroke(g,c,w);
+  g.restore();
+  for(const s of segments){
+    const p=(d,v)=>[s.x+s.dx*d-s.dy*v,s.y+s.dy*d+s.dx*v];
+    const joints=[];
+    if(s!==segments[0])joints.push(edge);
+    if(s!==segments.at(-1))joints.push(s.len-edge);
+    for(let d=40;d<s.len-30;d+=44)joints.push(d);
+    for(const d of joints){
+      poly(g,'#5d646e',[p(d-3,-18),p(d+3,-18),p(d+3,18),p(d-3,18)],'#0b0c0e',1);
+      line(g,'#c8ccd2',...p(d-2,-17),...p(d-2,17),.7);
+      for(const k of [-1,1])disc(g,'#ffc21a',...p(d,k*15),1.3);
+    }
+    const from=s===segments[0]?46:31,to=s.len-(s===segments.at(-1)?46:31);
+    const n=round((to-from)/29);
+    s.arrows=Array.from({length:n+1},(_,i)=>from+(to-from)*i/n);
+    for(const d of s.arrows)chevron(g,s,d,'#ffc21a');
+  }
+  for(const [x,y] of centers){
+    disc(g,'#0b0c0e',x,y,15);
+    disc(g,grad(g,y-13,26,'#9aa3ad','#4a515b'),x,y,13.4,'#c8ccd2',1);
+    for(let i=0;i<4;i++)line(g,'#2a2e35',x,y,x+11*Math.cos(i*TAU/4+.4),y+11*Math.sin(i*TAU/4+.4),2.4);
+    disc(g,'#ffc21a',x,y,4.5,'#0b0c0e',1);
+    glow(g,x,y,22,'#ffb02044');
+  }
+}
+function mechSocket(g,x,y,on){
+  oct(g,'#08090b',x,y+1.8,16.6);
+  oct(g,grad(g,y-16,32,'#7c858f','#3a3f47'),x,y,16.5,on?'#ffd34d':'#aab2bd',1.1);
+  oct(g,on?'#4a3a12':'#23272e',x,y,12.8,'#0b0c0e',1);
+  for(const [a,b] of [[-10,-10],[10,-10],[-10,10],[10,10]]){disc(g,'#0b0c0e',x+a,y+b+.4,1.5);disc(g,'#c8ccd2',x+a,y+b,1.1)}
+  if(on)disc(g,'#ffd34d',x,y,2.4);
+}
+function mechTerminal(g,x,y,entry){
+  const main=entry?'#ff3b30':'#3cff7a',dark=entry?'#4a1210':'#123a1c';
+  glow(g,x,y,58,main+'55');
+  oct(g,'#08090b',x,y+2,34);
+  oct(g,grad(g,y-33,66,'#7c858f','#2c3138'),x,y,33,'#c8ccd2',1);
+  g.save();oct(g,'#16191e',x,y,29);g.clip();
+  for(let d=-80;d<80;d+=12)poly(g,'#e0a812',[[x+d,y-40],[x+d+6,y-40],[x+d+46,y+40],[x+d+40,y+40]]);
+  g.restore();
+  oct(g,dark,x,y,24.5,main,1.6);
+  oct(g,'#0b0c0e',x,y,21,'#08090b',.7);
+  glow(g,x,y,26,main+'44');
+  for(const k of [-1,1])for(const j of [-1,1]){disc(g,'#0b0c0e',x+15*k,y+15*j,2);disc(g,main,x+15*k,y+15*j,1.4)}
+  if(entry)for(let i=-1;i<=1;i++){
+    trace(g,[[x-4+9*i,y-8],[x+2.5+9*i,y],[x-4+9*i,y+8]]);
+    stroke(g,i===1?'#ffb0a8':main,3);
+  }
+}
 const base=surface(1,1);
 function cacheBoard(scale){
   const bg=context(base,W,H,scale);
+  if(theme.id==='mech'){
+    centers.forEach(p=>mechPlatform(bg,...p));mechPipe(bg);
+    mechTerminal(bg,...path[0],true);mechTerminal(bg,...path.at(-1),false);
+    return;
+  }
   if(theme.id==='forest'){
     centers.forEach(p=>forestPlatform(bg,...p));forestPipe(bg);
     forestTerminal(bg,...path[0],true);forestTerminal(bg,...path.at(-1),false);

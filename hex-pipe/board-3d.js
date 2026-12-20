@@ -138,7 +138,7 @@ function createBoard3D(canvas,input){
   // A dull finish for broad decks, which would otherwise flare white under the sky light.
   const matte=new T.MeshLambertMaterial({flatShading:true});
   // The theme's see-through pattern, drawn once into a small repeating tile:
-  // a honeycomb mesh, pen hatching or leaf veins. Only its alpha is used.
+  // a honeycomb mesh, pen hatching, a steel grating or leaf veins. Only its alpha is used.
   function patternTile(kind){
     const c=document.createElement('canvas'),x=c.getContext('2d');
     let aspect=1;
@@ -156,6 +156,15 @@ function createBoard3D(canvas,input){
       c.width=c.height=64;
       x.strokeStyle='#fff';x.lineWidth=2.4;
       for(let k=-2;k<=2;k++){x.beginPath();x.moveTo(k*32,0);x.lineTo(k*32+64,64);x.stroke()}
+    }else if(kind==='grate'){
+      // Square grating: bars on a grid with a rivet at every crossing.
+      c.width=c.height=64;
+      x.strokeStyle='#fff';x.fillStyle='#fff';x.lineWidth=3;
+      x.strokeRect(1.5,1.5,61,61);
+      x.globalAlpha=.45;x.lineWidth=1.4;
+      x.beginPath();x.moveTo(32,0);x.lineTo(32,64);x.moveTo(0,32);x.lineTo(64,32);x.stroke();
+      x.globalAlpha=1;
+      for(const [px,py] of [[0,0],[64,0],[0,64],[64,64]]){x.beginPath();x.arc(px,py,5,0,TAU);x.fill()}
     }else{
       c.width=c.height=256;
       let seed=7;const rnd=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
