@@ -70,7 +70,8 @@ function createBoard3D(canvas,input){
     pipe:facets(new T.CylinderGeometry(1,1,1,6,1,true)),hexdrum:facets(new T.CylinderGeometry(1,1,1,6)),
     drum:new T.CylinderGeometry(1,1,1,16),bolt:new T.CylinderGeometry(1,1,1,6),
     nose:new T.CylinderGeometry(.035,1,1,10),ring:new T.TorusGeometry(1,.045,4,6),
-    rim:new T.TorusGeometry(1,.12,4,6),hoop:new T.TorusGeometry(1,.16,6,24),octagon:facets(new T.CylinderGeometry(1,1,1,8)),gem:bipyramid(.62)
+    rim:new T.TorusGeometry(1,.12,4,6),hoop:new T.TorusGeometry(1,.16,6,24),hairline:new T.TorusGeometry(1,.04,6,48),
+    tube:new T.CylinderGeometry(1,1,1,40,1,true),octagon:facets(new T.CylinderGeometry(1,1,1,8)),gem:bipyramid(.62)
   };
   const metal=new T.MeshPhongMaterial({shininess:70,specular:0x8fb4e6,flatShading:true});
   const light=new T.MeshBasicMaterial();
@@ -163,26 +164,47 @@ function createBoard3D(canvas,input){
     ring(offset(p,0,1,0),Y,15,0x7babdf);
     ring(offset(p,0,-8,0),Y,16.5,0x5399e9);
   }
+  // How far a ray from a station's centre travels before it leaves the station's surface.
+  const STATION=61,faces=[];
+  {
+    const at=shape.gem.getAttribute('position'),v=[0,1,2].map(()=>V());
+    for(let j=0;j<at.count;j+=3){
+      v.forEach((x,k)=>x.fromBufferAttribute(at,j+k).multiplyScalar(STATION));
+      const n=delta(v[0],v[1]).cross(delta(v[0],v[2])).normalize();
+      faces.push({n,d:n.dot(v[0])});
+    }
+  }
+  // The face a ray from the centre leaves through: its distance and its outward normal.
+  function surface(u){
+    let best={d:Infinity,n:Y};
+    for(const f of faces){
+      const c=f.n.dot(u);
+      if(c>1e-6&&f.d/c<best.d)best={d:f.d/c,n:f.n};
+    }
+    return best;
+  }
+  // Pipes: one plain glass cylinder each, with thin rings of light at even steps.
+  // At a station the pipe passes through the glass shell and plugs into the inner
+  // core; where it crosses the shell, a seam of light lies flat on the face, the
+  // ellipse that a cylinder cuts through a slanted plane.
+  const PIPE={r:13.5,step:70},CORE=44/STATION;
+  function seam(at,axis,n,r){
+    const cos=Math.abs(axis.dot(n)),u=axis.clone().addScaledVector(n,-axis.dot(n)).normalize(),v=n.clone().cross(u);
+    const q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(u,v,n));
+    part('hairline',0x7fe8ff,at,V(r/Math.max(cos,.25),r,r*2.6),q,light);
+  }
   for(const [i,{a,b,axis}] of route.entries()){
-    const p=a.clone().addScaledVector(axis,i?50:20),q=b.clone().addScaledVector(axis,i===5?-20:-50);
-    rod(p,q,15.5,0xffffff,glass,'pipe');
-    const length=p.distanceTo(q);
-    // Collars, bands and edge lines all share the hexagonal pipe's facets.
-    const turn=align(Y,axis),flat=turn.clone().multiply(rot(Y,TAU/12)).multiply(rot(V(1,0,0),-Math.PI/2));
-    const band=(at,r,c,thick=false,mat=light)=>part(thick?'rim':'ring',c,at,V(r,r,r),flat,mat);
-    const collar=(a,b,r,c)=>part('hexdrum',c,lerp(a,b,.5),V(r,a.distanceTo(b),r),turn);
-    for(const [origin,sign] of [[p,1],[q,-1]]){
-      const end=d=>origin.clone().addScaledVector(axis,d*sign);
-      collar(end(-4),end(10),19,dark);
-      collar(end(0),end(6),20,steel);
-      for(const d of [0,7,10])band(end(d),d===10?16:19.4,d===7?gold:ice);
-    }
-    for(const t of [.25,.75])band(lerp(p,q,t),15.7,0x8fd0ff);
-    for(let k=0;k<6;k++){
-      const corner=V(Math.sin(k*TAU/6),0,Math.cos(k*TAU/6)).applyQuaternion(turn).multiplyScalar(15.5);
-      rod(p.clone().add(corner),q.clone().add(corner),.5,k%3?0x6fb8ee:ice,light,'bolt');
-    }
-    Object.assign(route[i],{p,q,length});
+    const back=axis.clone().negate(),out=[surface(axis),surface(back)];
+    // Tube ends: inside the stations on the core's face, or just short of the portals.
+    const p=i?a.clone().addScaledVector(axis,out[0].d*CORE):a.clone().addScaledVector(axis,20);
+    const q=i===5?b.clone().addScaledVector(axis,-20):b.clone().addScaledVector(back,out[1].d*CORE);
+    rod(p,q,PIPE.r,0xffffff,glass,'tube');
+    if(i)seam(a.clone().addScaledVector(axis,out[0].d),axis,out[0].n,PIPE.r);
+    if(i<5)seam(b.clone().addScaledVector(back,out[1].d),axis,out[1].n,PIPE.r);
+    // Rings along the stretch between the station shells.
+    const from=i?a.clone().addScaledVector(axis,out[0].d):p,to=i<5?b.clone().addScaledVector(back,out[1].d):q;
+    const flat=align(Z,axis),count=Math.max(1,Math.round(from.distanceTo(to)/PIPE.step));
+    for(let k=1;k<count;k++)part('hairline',0x8fd0ff,lerp(from,to,k/count),V(PIPE.r+.4,PIPE.r+.4,PIPE.r),flat,light);
   }
   for(const i of [0,6]){
     const p=nodes[i],c=i?0x27faff:0xff455d;
