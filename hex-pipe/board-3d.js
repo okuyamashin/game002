@@ -11,8 +11,8 @@ function createBoard3D(canvas,input){
   const camera=new T.PerspectiveCamera(26,1,5,4000);
   const scene=new T.Scene(),traffic=new T.Scene();
   for(const space of [scene,traffic]){
-    space.add(new T.HemisphereLight(0xd6eeff,0x5351a1,1.65));
-    for(const [color,power,pos] of [[0xfffaff,2.2,[-4,8,3]],[0x41caff,2.7,[1,3,-5]],[0x9982ff,1.2,[5,-1,1]]]){
+    space.add(new T.HemisphereLight(0xd6eeff,0x3a3880,1.15));
+    for(const [color,power,pos] of [[0xfffaff,3,[-4,8,3]],[0x41caff,2.7,[1,3,-5]],[0x9982ff,1.2,[5,-1,1]]]){
       const light=new T.DirectionalLight(color,power);
       light.position.set(...pos);space.add(light);
     }
@@ -57,16 +57,22 @@ function createBoard3D(canvas,input){
     geometry.computeVertexNormals();
     return geometry;
   }
+  // Flat-shaded copies, so each facet catches the light as one sharp plane.
+  function facets(geometry){
+    const flat=geometry.toNonIndexed();
+    flat.computeVertexNormals();
+    return flat;
+  }
   // Small, repeated mechanical parts share buffers and draw calls.
   const shape={
     box:new T.BoxGeometry(),ball:new T.IcosahedronGeometry(1,1),
     cut:new T.OctahedronGeometry(),hull:new T.DodecahedronGeometry(),
-    pipe:new T.CylinderGeometry(1,1,1,32,1,true),
+    pipe:facets(new T.CylinderGeometry(1,1,1,6,1,true)),hexdrum:facets(new T.CylinderGeometry(1,1,1,6)),
     drum:new T.CylinderGeometry(1,1,1,16),bolt:new T.CylinderGeometry(1,1,1,6),
-    nose:new T.CylinderGeometry(.035,1,1,10),ring:new T.TorusGeometry(1,.055,6,40),
-    rim:new T.TorusGeometry(1,.14,8,32),gem:bipyramid(.62)
+    nose:new T.CylinderGeometry(.035,1,1,10),ring:new T.TorusGeometry(1,.045,4,6),
+    rim:new T.TorusGeometry(1,.12,4,6),gem:bipyramid(.62)
   };
-  const metal=new T.MeshPhongMaterial({shininess:35,specular:0x506993});
+  const metal=new T.MeshPhongMaterial({shininess:70,specular:0x8fb4e6,flatShading:true});
   const light=new T.MeshBasicMaterial();
   // Grazing angles reflect more light, leaving the centre of the tube clear.
   const glass=new T.ShaderMaterial({
@@ -90,7 +96,7 @@ function createBoard3D(canvas,input){
           .12+.78*f+.38*band+.32*stripe);
       }`
   });
-  const crystal=new T.MeshPhongMaterial({transparent:true,opacity:.68,depthWrite:false,flatShading:true,shininess:26,specular:0x6eaeff});
+  const crystal=new T.MeshPhongMaterial({transparent:true,opacity:.6,depthWrite:false,flatShading:true,shininess:40,specular:0x2f5a8c});
   const pools=new Map(),matrix=new T.Matrix4(),paint=new T.Color(),identity=new T.Quaternion();
   let layer=scene,building=true;
   function part(k,c,p,scale,q=identity,mat=metal){
@@ -121,7 +127,7 @@ function createBoard3D(canvas,input){
     part(thick?'rim':'ring',c,p,V(r,r,r),align(Z,n),mat);
   }
   function drum(p,r,h,c,mat=metal){
-    part('drum',c,p,V(r,h,r),identity,mat);
+    part('hexdrum',c,p,V(r,h,r),identity,mat);
   }
   const dark=0x12203e,steel=0x6489b4,ice=0x99ecff,gold=0xffbe53;
   const edgeData=new T.EdgesGeometry(shape.gem,1).getAttribute('position');
@@ -135,12 +141,12 @@ function createBoard3D(canvas,input){
     for(let j=0;j<edgeData.count;j+=2){
       const a=vertex(j),b=vertex(j+1);
       corners.set(a.toArray().join(),a);corners.set(b.toArray().join(),b);
-      rod(a,b,1.95,0x1d426e,metal,'bolt');
-      rod(lerp(a,b,.08),lerp(a,b,.92),2.02,accent,light,'bolt');
+      rod(a,b,1.3,0x0d1c38,metal,'bolt');
+      rod(lerp(a,b,.06),lerp(a,b,.94),1.05,accent,light,'bolt');
     }
     for(const v of corners.values()){
-      part('cut',steel,v,V(4,4,4),q);
-      part('cut',ice,lerp(p,v,1.045),V(1.65,1.65,1.65),q,light);
+      part('cut',steel,v,V(2.8,2.8,2.8),q);
+      part('cut',0xeaffff,lerp(p,v,1.035),V(1.3,1.3,1.3),q,light);
     }
   }
   nodes.slice(1,-1).forEach(station);
@@ -159,17 +165,20 @@ function createBoard3D(canvas,input){
     const p=a.clone().addScaledVector(axis,i?50:20),q=b.clone().addScaledVector(axis,i===5?-20:-50);
     rod(p,q,15.5,0xffffff,glass,'pipe');
     const length=p.distanceTo(q);
+    // Collars, bands and edge lines all share the hexagonal pipe's facets.
+    const turn=align(Y,axis),flat=turn.clone().multiply(rot(Y,TAU/12)).multiply(rot(V(1,0,0),-Math.PI/2));
+    const band=(at,r,c,thick=false,mat=light)=>part(thick?'rim':'ring',c,at,V(r,r,r),flat,mat);
+    const collar=(a,b,r,c)=>part('hexdrum',c,lerp(a,b,.5),V(r,a.distanceTo(b),r),turn);
     for(const [origin,sign] of [[p,1],[q,-1]]){
       const end=d=>origin.clone().addScaledVector(axis,d*sign);
-      rod(end(-4),end(10),19,dark);
-      rod(end(0),end(6),20,steel);
-      for(const d of [0,7,10])ring(end(d),axis,d===10?16:19,d===7?gold:ice);
+      collar(end(-4),end(10),19,dark);
+      collar(end(0),end(6),20,steel);
+      for(const d of [0,7,10])band(end(d),d===10?16:19.4,d===7?gold:ice);
     }
-    for(const t of [.25,.75])ring(lerp(p,q,t),axis,15.6,0x629aca);
-    const side=V().crossVectors(axis,Y).normalize();
-    for(const sign of [-1,1]){
-      const shift=side.clone().multiplyScalar(15.4*sign);
-      rod(p.clone().add(shift),q.clone().add(shift),.65,ice,light);
+    for(const t of [.25,.75])band(lerp(p,q,t),15.7,0x8fd0ff);
+    for(let k=0;k<6;k++){
+      const corner=V(Math.sin(k*TAU/6),0,Math.cos(k*TAU/6)).applyQuaternion(turn).multiplyScalar(15.5);
+      rod(p.clone().add(corner),q.clone().add(corner),.5,k%3?0x6fb8ee:ice,light,'bolt');
     }
     Object.assign(route[i],{p,q,length});
   }
