@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">HEX COMMAND</title>
+  <defs>
+    <radialGradient id="space" cy=".44" r=".68">
+      <stop stop-color="#164274"/><stop offset=".55" stop-color="#0c234b"/><stop offset="1" stop-color="#05091b"/>
+    </radialGradient>
+    <linearGradient id="frame" x1=".24" y1="0" x2=".76" y2="1">
+      <stop stop-color="#e0ffff"/><stop offset=".25" stop-color="#62ffee"/>
+      <stop offset=".58" stop-color="#30f8cb"/><stop offset="1" stop-color="#00bdaf"/>
+    </linearGradient>
+    <linearGradient id="enamel" x1=".2" y1="0" x2=".8" y2=".9">
+      <stop stop-color="#174463"/><stop offset=".44" stop-color="#0a2542"/><stop offset="1" stop-color="#061126"/>
+    </linearGradient>
+    <linearGradient id="mint" x2="0" y2="1">
+      <stop stop-color="#bafffa"/><stop offset=".46" stop-color="#5cffe1"/>
+      <stop offset=".54" stop-color="#37f7cf"/><stop offset="1" stop-color="#00cba7"/>
+    </linearGradient>
+    <linearGradient id="shade" x2="0" y2="1">
+      <stop stop-color="#18aca8"/><stop offset="1" stop-color="#045469"/>
+    </linearGradient>
+    <filter id="bloom" x="-.5" y="-.5" width="2" height="2">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+    <path id="hex" d="M256 43 440.5 149.5V362.5L256 469 71.5 362.5V149.5Z"/>
+    <path id="h" d="M136 182 192 150V228L256 191 320 228V150L376 182V330L320 362V293L256 256 192 293V362L136 330Z"/>
+    <path id="chevron" d="M210 145 256 118.5 302 145V184L256 157.5 210 184Z"/>
+    <path id="star" d="M0-9 1.2-1.25 7 0 1.2 1.25 0 9-1.2 1.25-7 0-1.2-1.25Z"/>
+  </defs>
+  <rect width="512" height="512" fill="url(#space)"/>
+  <g fill="#9bcfff">
+    <use href="#star" transform="translate(103 87) scale(.85)"/>
+    <use href="#star" transform="translate(407 425) scale(.72)"/>
+    <use href="#star" transform="translate(35 297) scale(.48)"/>
+    <use href="#star" transform="translate(457 118) scale(.42)"/>
+    <path d="M49 142h2v2h-2zM163 57h2v2h-2zM128 102h2v2h-2zM362 54h3v3h-3zM393 97h1.5v1.5H393zM472 327h3v3h-3zM460 353h2v2h-2zM335 461h2v2h-2zM120 417h3v3h-3zM146 445h2v2h-2zM33 235h3v3h-3zM477 240h2v2h-2z"/>
+  </g>
+  <use href="#hex" stroke="#0aeedb" stroke-width="32" opacity=".29" filter="url(#bloom)"/>
+  <use href="#hex" fill="#060e22" stroke="#062c47" stroke-width="32" transform="translate(0 7)"/>
+  <use href="#hex" fill="url(#enamel)" stroke="url(#frame)" stroke-width="25"/>
+  <path d="M72 149.5 256 43 440 149.5 406 169 256 83 106 169Z" fill="#a5ffff" opacity=".055"/>
+  <path d="M71.5 362.5 256 469 440.5 362.5 406 343 256 429 106 343Z" fill="#0bd7cd" opacity=".065"/>
+  <path d="M58.5 362V142L256 28 453 142" fill="none" stroke="#e4ffff" stroke-width="2" opacity=".77"/>
+  <path d="M84 355 256 454.5 428 355" fill="none" stroke="#6ffff0" stroke-width="2.6"/>
+  <use href="#hex" transform="translate(256 256) scale(.877) translate(-256 -256)" fill="none" stroke="#52c9e4" stroke-opacity=".4" stroke-width="2"/>
+  <use href="#h" fill="#04f3de" opacity=".34" filter="url(#bloom)"/>
+  <use href="#h" fill="url(#shade)" transform="translate(0 9)"/>
+  <use href="#h" fill="url(#mint)"/>
+  <path d="M136 182 147 188 147 323 136 330ZM320 150 330 166 330 246 320 228ZM256 191V205L182 248 192 228Z" fill="#ddffff" opacity=".45"/>
+  <path d="M376 182 365 188V323L376 330ZM192 150 182 166V248L192 228ZM256 191V205L330 246 320 228Z" fill="#009ea7" opacity=".42"/>
+  <path d="M136 182 192 150 182 166 147 188ZM320 150 376 182 365 188 330 166Z" fill="#efffff"/>
+  <path d="M136 330 147 323 192 349V362ZM376 330 365 323 320 349V362ZM192 293V281L256 244 320 281V293L256 256Z" fill="#049695" opacity=".62"/>
+  <use href="#chevron" fill="#5eacc3" transform="translate(0 6)"/>
+  <use href="#chevron" fill="#f5ffff"/>
+  <path d="M256 118.5 302 145V184L256 157.5Z" fill="#c3ecff"/>
+</svg>
