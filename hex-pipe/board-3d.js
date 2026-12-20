@@ -409,19 +409,50 @@ function createBoard3D(canvas,input){
       line(g,cream,q.x+i*a,q.y+j*a,q.x+i*a,q.y+j*b,2);
     }
   }
-  function label(g,s,q){
-    const t=s.tower,size=clamp(q.scale*14,11,17);
+  // Slot labels are laid out nearest first. Each one takes the first nearby spot
+  // that no earlier label covers, with a thin line back to its pad when moved.
+  function labels(g){
+    const items=[...points].map(([s,q])=>{
+      const size=clamp(q.scale*14,11,17);
+      g.font='bold '+size+'px Arial, sans-serif';
+      const w=g.measureText(s.code).width+(s.tower?10:6),h=size+4;
+      // The selected and hovered slots, then towers, keep their places first.
+      const rank=(s===selected||s===hover?-2e4:0)+(s.tower?-1e4:0)+q.depth;
+      return {s,q,size,w,h,rank};
+    }).sort((a,b)=>a.rank-b.rank);
+    const placed=[];
+    const covered=(x,y,w,h)=>placed.some(r=>Math.abs(r.x-x)*2<r.w+w+3&&Math.abs(r.y-y)*2<r.h+h+3);
+    for(const item of items){
+      const {s,q,w,h}=item,home=s.tower?clamp(q.scale*30,18,52):0,d=h+3,side=w*.75+5;
+      const spots=[[0,home],[0,home+d],[0,home-d],[side,home],[-side,home],
+        [side,home+d],[-side,home+d],[side,home-d],[-side,home-d],[0,home+2*d],[0,home-2*d]];
+      const free=spots.find(([dx,dy])=>!covered(q.x+dx,q.y+dy,w,h));
+      const [dx,dy]=free||spots[0];
+      Object.assign(item,{x:q.x+dx,y:q.y+dy,moved:dx!==spots[0][0]||dy!==spots[0][1],crowded:!free});
+      placed.push({x:item.x,y:item.y,w,h});
+    }
+    // Paint far to near, so a nearer label is never drawn under a farther one.
+    for(const item of items.reverse())label(g,item);
+  }
+  function label(g,{s,q,size,w,h,x,y,moved,crowded}){
+    const t=s.tower,color=t?types[t.id].color:s===hover?'#95ffdf':'#d1e6ff';
+    // A label with nowhere free to go fades back, rather than hiding its neighbours.
+    g.globalAlpha=crowded&&s!==selected&&s!==hover?.35:1;
+    if(moved){
+      const ex=clamp(q.x,x-w/2,x+w/2),ey=clamp(q.y,y-h/2,y+h/2);
+      line(g,'#050b1ccc',q.x,q.y,ex,ey,3);line(g,color+'aa',q.x,q.y,ex,ey,1.2);
+      disc(g,color,q.x,q.y,2);
+    }
     g.font='bold '+size+'px Arial, sans-serif';
     g.textAlign='center';g.textBaseline='middle';
-    if(t){
-      const y=q.y+clamp(q.scale*30,18,52),tw=2*size+6,th=size+4;
-      g.beginPath();g.roundRect(q.x-tw/2,y-th/2,tw,th,4);
-      g.fillStyle='#07132bdd';g.fill();stroke(g,types[t.id].color,.85);
-      g.fillStyle=types[t.id].color;g.fillText(s.code,q.x,y+.8);
+    if(t||moved){
+      g.beginPath();g.roundRect(x-w/2,y-h/2,w,h,4);
+      g.fillStyle='#07132bdd';g.fill();stroke(g,t?color:'#4a6390',.85);
     }else{
-      g.lineWidth=3;g.strokeStyle='#050b1ccc';g.strokeText(s.code,q.x,q.y+.8);
-      g.fillStyle=s===hover?'#95ffdf':'#d1e6ff';g.fillText(s.code,q.x,q.y+.8);
+      g.lineWidth=3;g.strokeStyle='#050b1ccc';g.strokeText(s.code,x,y+.8);
     }
+    g.fillStyle=color;g.fillText(s.code,x,y+.8);
+    g.globalAlpha=1;
   }
   /* ---------- Explosions and smoke, after GUNSHIP - KUROBE (kurobe3d.html) ---------- */
   // Layers: flash, shockwave, fireball, sparks, debris, smoke and embers. KUROBE
@@ -760,10 +791,8 @@ function createBoard3D(canvas,input){
       const t=preview.tower,k=types[t?t.id:choice];
       rangeRing(g,preview,k.range+(t?t.level-1:0)*10,k.color);
     }
-    for(const [s,q] of points){
-      if(selected===s||hover===s&&s.tower)brackets(g,q);
-      label(g,s,q);
-    }
+    for(const [s,q] of points)if(selected===s||hover===s&&s.tower)brackets(g,q);
+    labels(g);
     for(const [e,pos] of bars){
       const r=enemyRadius(e),q=project(offset(pos,0,r+(e.boss?16:10),0));
       const half=clamp(q.scale*(r+2),6,44);
