@@ -41,6 +41,22 @@ function createBoard3D(canvas,input){
   }
   const atSlot=(x,y)=>pads.get(slots.find(s=>s.x===x&&s.y===y));
 
+  // A flattened hexagonal bipyramid. Its six waist edges face the same six
+  // directions as the 2D hexagon: two for the pipe, four for the pads.
+  function bipyramid(height){
+    const top=V(0,height,0),bottom=V(0,-height,0),points=[];
+    const waist=Array.from({length:6},(_,i)=>{
+      const a=(i+.5)*TAU/6;
+      return V(Math.cos(a),0,Math.sin(a));
+    });
+    for(let i=0;i<6;i++){
+      const a=waist[i],b=waist[(i+1)%6];
+      points.push(top,b,a,bottom,a,b);
+    }
+    const geometry=new T.BufferGeometry().setFromPoints(points);
+    geometry.computeVertexNormals();
+    return geometry;
+  }
   // Small, repeated mechanical parts share buffers and draw calls.
   const shape={
     box:new T.BoxGeometry(),ball:new T.IcosahedronGeometry(1,1),
@@ -48,7 +64,7 @@ function createBoard3D(canvas,input){
     pipe:new T.CylinderGeometry(1,1,1,32,1,true),
     drum:new T.CylinderGeometry(1,1,1,16),bolt:new T.CylinderGeometry(1,1,1,6),
     nose:new T.CylinderGeometry(.035,1,1,10),ring:new T.TorusGeometry(1,.055,6,40),
-    rim:new T.TorusGeometry(1,.14,8,32)
+    rim:new T.TorusGeometry(1,.14,8,32),gem:bipyramid(.62)
   };
   const metal=new T.MeshPhongMaterial({shininess:35,specular:0x506993});
   const light=new T.MeshBasicMaterial();
@@ -108,12 +124,12 @@ function createBoard3D(canvas,input){
     part('drum',c,p,V(r,h,r),identity,mat);
   }
   const dark=0x12203e,steel=0x6489b4,ice=0x99ecff,gold=0xffbe53;
-  const edgeData=new T.EdgesGeometry(shape.hull,1).getAttribute('position');
+  const edgeData=new T.EdgesGeometry(shape.gem,1).getAttribute('position');
   function station(p,i){
-    const q=rot(Y,.44+i*.43).multiply(rot(V(1,0,0),.23+i*.14));
+    const q=identity;
     const accent=[0x59caff,0x45f6ec,0x64acff,0x939aff,0x40dcff][i];
-    part('hull',[0x14559a,0x087f97,0x244aaa,0x4539a7,0x0e658f][i],p,V(61,61,61),q,crystal);
-    part('hull',0x102f65,p,V(44,44,44),q);
+    part('gem',[0x14559a,0x087f97,0x244aaa,0x4539a7,0x0e658f][i],p,V(61,61,61),q,crystal);
+    part('gem',0x102f65,p,V(44,44,44),q);
     const vertex=j=>V().fromBufferAttribute(edgeData,j).multiplyScalar(61).applyQuaternion(q).add(p);
     const corners=new Map();
     for(let j=0;j<edgeData.count;j+=2){
@@ -359,3 +375,150 @@ function createBoard3D(canvas,input){
     if(e.boss)ring(pos,dir,1.54*r,gold,true);
     return pos;
   }
+
+  // 2D coordinates from the simulation, placed on the matching pad or pipe.
+  const spot=(x,y)=>atSlot(x,y)||mapPoint(x,y);
+  const muzzle=(x,y)=>offset(spot(x,y),0,20,0);
+  const enemyColor=e=>e.slow>0?'#bb99ff':e.boss?'#ff58ae':e.tank?'#ff735a':e.fast?'#ffc143':'#ff4965';
+  // Flat range of a tower, stretched like the pad layout around its hexagon.
+  function rangeRing(g,s,r,color){
+    const p=pads.get(s);
+    g.beginPath();
+    for(let i=0;i<=64;i++){
+      const a=i*TAU/64,{x,y}=project(offset(p,Math.cos(a)*r*1.13,0,Math.sin(a)*r*1.37));
+      i?g.lineTo(x,y):g.moveTo(x,y);
+    }
+    g.fillStyle=color+'17';g.fill();
+    g.setLineDash([4,4]);stroke(g,color+'bd',1);g.setLineDash([]);
+  }
+  function brackets(g,q){
+    const a=clamp(q.scale*22,14,48),b=a*.6;
+    for(const i of [-1,1])for(const j of [-1,1]){
+      line(g,cream,q.x+i*a,q.y+j*a,q.x+i*b,q.y+j*a,2);
+      line(g,cream,q.x+i*a,q.y+j*a,q.x+i*a,q.y+j*b,2);
+    }
+  }
+  function label(g,s,q){
+    const t=s.tower,size=clamp(q.scale*14,11,17);
+    g.font='bold '+size+'px Arial, sans-serif';
+    g.textAlign='center';g.textBaseline='middle';
+    if(t){
+      const y=q.y+clamp(q.scale*30,18,52),tw=2*size+6,th=size+4;
+      g.beginPath();g.roundRect(q.x-tw/2,y-th/2,tw,th,4);
+      g.fillStyle='#07132bdd';g.fill();stroke(g,types[t.id].color,.85);
+      g.fillStyle=types[t.id].color;g.fillText(s.code,q.x,y+.8);
+    }else{
+      g.lineWidth=3;g.strokeStyle='#050b1ccc';g.strokeText(s.code,q.x,q.y+.8);
+      g.fillStyle=s===hover?'#95ffdf':'#d1e6ff';g.fillText(s.code,q.x,q.y+.8);
+    }
+  }
+  function shot(g,f,p){
+    const from=muzzle(f.x,f.y),to=onPath(f.target.d);
+    if(f.kind==='bullet'){
+      const at=u=>project(lerp(from,to,u));
+      const a=at(Math.max(0,p-.3)),b=at(p),w=clamp(b.scale*3,1.5,6)*(1+.25*(f.level-1));
+      if(p<.32){const m=at(0);glow(g,m.x,m.y,clamp(m.scale*14,8,30),'#89ffdfdc')}
+      glow(g,b.x,b.y,w*3,'#32ffb5b0');
+      line(g,'#00cb97',a.x,a.y,b.x,b.y,w);
+      line(g,'#ecfffc',a.x,a.y,b.x,b.y,w*.45);
+    }else{
+      // Missiles arc upward, so the 3D lift is always away from the board.
+      const lift=40+from.distanceTo(to)*.15;
+      const at=u=>project(offset(lerp(from,to,u),0,4*lift*u*(1-u),0));
+      for(let i=10;i>0;i--){
+        const u=p-i*.03;if(u<0)continue;
+        const q=at(u);
+        disc(g,'rgba(220,229,242,'+(.4*(1-i/11))+')',q.x,q.y,clamp(q.scale*(1.6+i*.3),1,8));
+      }
+      const q=at(p),k=clamp(q.scale*5,2.5,10)*(1+.17*(f.level-1));
+      glow(g,q.x,q.y,k*3,'#ff8533cc');
+      disc(g,f.level===maxLevel?'#fff18f':'#ffffff',q.x,q.y,k*.8,'#ff6923',1.2);
+    }
+  }
+  function flash(g,f){
+    const p=1-f.life/f.max;
+    if(f.kind==='bullet'||f.kind==='missile')return shot(g,f,p);
+    g.globalAlpha=1-p;
+    if(f.kind==='laser'){
+      g.globalAlpha=1-p*p;
+      const from=muzzle(f.x,f.y),to=onPath(f.target.d);
+      // Extend the beam to the tower's full range, as in the 2D view.
+      const near=Math.max(1,Math.hypot(f.target.x-f.x,f.target.y-f.y));
+      const reach=clamp(Math.hypot(f.tx-f.x,f.ty-f.y)/near,1,3);
+      const a=project(from),b=project(from.clone().addScaledVector(delta(from,to),reach));
+      const width=(1-.6*p)*clamp(a.scale*1.2,.6,2.4);
+      line(g,'#9e56ff55',a.x,a.y,b.x,b.y,16*width*f.level);
+      line(g,'#b153ff99',a.x,a.y,b.x,b.y,7*width);
+      line(g,'#dc86ff',a.x,a.y,b.x,b.y,4*width);
+      line(g,'#fffaff',a.x,a.y,b.x,b.y,1.6*width);
+      for(const q of [a,...f.contacts.map(([x,y])=>project(mapPoint(x,y)))]){
+        glow(g,q.x,q.y,15,'#dc79ffde');disc(g,cream,q.x,q.y,2.3*width);
+      }
+    }else if(f.kind==='boom'){
+      const q=project(spot(f.x,f.y)),r=51*Math.sqrt(p)*q.scale*1.2;
+      glow(g,q.x,q.y,r+8,'#ff7b1cbb');
+      glow(g,q.x,q.y,24*q.scale*(1-p),'#fff59bf0');
+      disc(g,'#ff812823',q.x,q.y,Math.max(r,.1),f.color,2.2*(1-p));
+    }else if(f.kind==='spark'){
+      const q=project(spot(f.x,f.y));
+      glow(g,q.x,q.y,(9+3*f.level)*q.scale,f.color+'b0');
+    }else if(f.kind==='pop'){
+      const q=project(spot(f.x,f.y)),k=clamp(q.scale,.6,2.5);
+      for(let i=0;i<11;i++){
+        const r=(i%3+2)*(p*8+1)*k,a=i*TAU/11;
+        line(g,i%2?f.color:cream,q.x+Math.cos(a)*r,q.y+Math.sin(a)*r,q.x+Math.cos(a)*(r+4*k),q.y+Math.sin(a)*(r+4*k),1.5);
+      }
+    }else if(f.kind==='cash'){
+      const q=project(offset(spot(f.x,f.y),0,20+p*30,0));
+      g.font='bold 12px monospace';g.textAlign='center';g.textBaseline='alphabetic';
+      g.fillStyle=ink;g.fillText(f.text,q.x,q.y+1);
+      g.fillStyle=f.color;g.fillText(f.text,q.x,q.y);
+    }
+    g.globalAlpha=1;
+  }
+  // Rebuild the moving parts each frame, render, then paint labels and effects on top.
+  function draw(g){
+    for(const mesh of pools.values())if(!mesh.userData.fixed)mesh.count=0;
+    layer=traffic;
+    part('cut',0x8ff4ff,offset(nodes[6],0,6+4*Math.sin(clock*2.7),0),V(12,18,12),rot(Y,clock),light);
+    for(const [s,p] of pads){
+      if(s.tower)tower(p,s,s.tower);
+      else if(s===hover&&!selected&&money>=types[choice].price)tower(p,s,{id:choice,level:1,cooldown:0});
+      else if(s===hover)ring(offset(p,0,3,0),Y,13,0x9fffe4);
+    }
+    // A defeated unit remains visible until its final projectile arrives.
+    const shown=new Set(enemies);
+    for(const f of effects)if(f.hits)for(const h of f.hits)if(h.lethal)shown.add(h.enemy);
+    const bars=[...shown].map(e=>[e,drone(e)]);
+    for(const mesh of pools.values())if(!mesh.userData.fixed){
+      mesh.instanceMatrix.needsUpdate=true;
+      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+    }
+    layer=scene;
+    // Moving parts first, so the glass pipes and crystals blend over them.
+    renderer.clear();
+    renderer.render(traffic,camera);
+    renderer.render(scene,camera);
+
+    g.clearRect(0,0,w,h);
+    points.clear();
+    for(const [s,p] of pads)points.set(s,project(p));
+    const preview=selected||hover;
+    if(preview){
+      const t=preview.tower,k=types[t?t.id:choice];
+      rangeRing(g,preview,k.range+(t?t.level-1:0)*10,k.color);
+    }
+    for(const [s,q] of points){
+      if(selected===s||hover===s&&s.tower)brackets(g,q);
+      label(g,s,q);
+    }
+    for(const [e,pos] of bars){
+      const r=enemyRadius(e),q=project(offset(pos,0,r+(e.boss?16:10),0));
+      const half=clamp(q.scale*(r+2),6,44);
+      rect(g,ink,q.x-half-1,q.y-2,2*half+2,4);
+      rect(g,enemyColor(e),q.x-half,q.y-1,2*half*e.displayHp/e.max,2);
+    }
+    for(const f of effects)flash(g,f);
+  }
+  return {draw,resize,release};
+}
