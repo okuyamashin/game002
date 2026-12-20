@@ -107,6 +107,8 @@ function createBoard3D(canvas,input){
   };
   const metal=new T.MeshPhongMaterial({shininess:70,specular:0x8fb4e6,flatShading:true});
   const light=new T.MeshBasicMaterial();
+  // A dull finish for broad decks, which would otherwise flare white under the sky light.
+  const matte=new T.MeshLambertMaterial({flatShading:true});
   // Grazing angles reflect more light, leaving the centre of the tube clear.
   const glass=new T.ShaderMaterial({
     transparent:true,depthWrite:false,
@@ -211,17 +213,6 @@ function createBoard3D(canvas,input){
     }
   }
   nodes.slice(1,-1).forEach(station);
-  for(const [s,p] of pads){
-    const hub=nodes[s.code.charCodeAt(0)-64];
-    const a=lerp(hub,p,.52),b=offset(p,0,-6,0);
-    rod(a,b,5.6,dark,metal,'bolt');
-    rod(offset(a,0,4,0),offset(b,0,4,0),1.15,0x58aaf4,light);
-    drum(b,17,9,0x253b61);
-    drum(offset(p,0,-3,0),18,4,steel);
-    drum(p,16,3,dark);
-    ring(offset(p,0,1,0),Y,15,0x7babdf);
-    ring(offset(p,0,-8,0),Y,16.5,0x5399e9);
-  }
   // How far a ray from a station's centre travels before it leaves the station's surface.
   const STATION=61,faces=[];
   {
@@ -268,6 +259,24 @@ function createBoard3D(canvas,input){
     const from=i?a.clone().addScaledVector(axis,out[0].d):p,to=i<5?b.clone().addScaledVector(back,out[1].d):q;
     const flat=align(Z,axis),count=Math.max(1,Math.round(from.distanceTo(to)/PIPE.step));
     for(let k=1;k<count;k++)part('hairline',0x8fd0ff,lerp(from,to,k/count),V(PIPE.r+.4,PIPE.r+.4,PIPE.r),flat,light);
+  }
+  // Pads: a thin dark hexagonal deck with a hub underneath, reached from its
+  // station by a slim glass tube with a lit thread down the middle. The tube
+  // leaves the station's core and crosses the film with a seam of light, like the
+  // pipes. The deck's rim of light is drawn each frame, as it shows the pad's state.
+  const PAD={r:16,tube:3.2};
+  const hexFlat=rot(Y,Math.PI/2).multiply(align(Z,Y));
+  for(const [s,p] of pads){
+    const hub=nodes[s.code.charCodeAt(0)-64],under=offset(p,0,-3.2,0);
+    const axis=delta(hub,under).normalize(),out=surface(axis);
+    rod(hub.clone().addScaledVector(axis,out.d*CORE),under,PAD.tube,0xffffff,glass,'tube');
+    rod(hub.clone().addScaledVector(axis,out.d*CORE),under,.45,0x58aaf4,light,'bolt');
+    seam(hub.clone().addScaledVector(axis,out.d),axis,out.n,PAD.tube);
+    drum(p,PAD.r,3,0x0d1730,matte);
+    drum(offset(p,0,1.55,0),PAD.r-2.4,.2,0x152647,matte);
+    part('ring',0x3f78b8,offset(p,0,1.7,0),V(PAD.r-4.5,PAD.r-4.5,PAD.r-4.5),hexFlat,light);
+    drum(under,8,3.4,0x1c2c4d);
+    part('ring',0x4f9ee8,offset(under,0,-1.75,0),V(8,8,8),hexFlat,light);
   }
   for(const i of [0,6]){
     const p=nodes[i],c=i?0x27faff:0xff455d;
@@ -1277,6 +1286,9 @@ function createBoard3D(canvas,input){
     layer=traffic;
     part('cut',0x8ff4ff,offset(nodes[6],0,6+4*Math.sin(clock*2.7),0),V(12,18,12),rot(Y,clock),light);
     for(const [s,p] of pads){
+      // The deck's rim: a slow breath of light on empty pads, steady under a tower.
+      const breath=.5+.5*Math.sin(clock*2.4-p.x*.01);
+      part('ring',s.tower?0x3d8fd0:tint(0x2a6fb0,0xa8fff0,breath),offset(p,0,1.2,0),V(PAD.r+.35,PAD.r+.35,PAD.r*1.4),hexFlat,light);
       if(s.tower)tower(p,s,s.tower);
       else if(s===hover&&!selected&&money>=types[choice].price)tower(p,s,{id:choice,level:1,cooldown:0});
       else if(s===hover)ring(offset(p,0,3,0),Y,13,0x9fffe4);
