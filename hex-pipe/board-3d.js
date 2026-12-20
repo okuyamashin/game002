@@ -648,17 +648,26 @@ function createBoard3D(canvas,input){
     }
     t.tips3=[bowl.to(0,0,z(4.8))];
   }
-  /* ---------- Laser, level 1 (design/laser-sheet.png) ---------- */
+  /* ---------- Laser, levels 1 to 3 (design/laser-sheet.png) ---------- */
   // A tall dark column on the gun's plinth and a turntable with cyan lights. A
   // purple crystal glows in a window down its front, light rails run up both
   // sides, and a spine at the back stands above the rest. At the top front, an
   // octagonal housing holds a faceted purple lens under a hood with a lit strip.
   // The column turns toward the target and the housing tilts a little to aim.
   // The crystal and the lens pulse softly, and flare up when a beam is fired.
-  const PRISM={violet:0x9b4dff,bright:0xe2b4ff,head:V(0,27,.4)};
+  // Level 2 has a larger lens held in C-shaped jaws above and below, side pods
+  // with lit slots, and a broader, taller spine. Level 3 is larger again, with
+  // gold jaws on all four sides, crystal capsules in gold frames, and gold trim.
+  const PRISM={violet:0x9b4dff,bright:0xe2b4ff};
+  const PRISM_LEVEL=[null,
+    {size:1,head:27,column:26,spine:32.4},
+    {size:1.3,head:28.4,column:26.6,spine:35,jaws:[[0,1],[0,-1]],pods:'slots'},
+    {size:1.55,head:29.8,column:27.2,spine:37.6,jaws:[[0,1],[0,-1],[1,0],[-1,0]],pods:'capsules',trim:gold}
+  ];
   const tint=(a,b,u)=>paint.set(a).lerp(new T.Color(b),clamp(u,0,1)).getHex();
   function laser3D(p,s,t){
-    const top=offset(p,0,1.5,0),{armor,navy,slate,glow}=GUN,{violet,bright,head}=PRISM;
+    const top=offset(p,0,1.5,0),{armor,navy,slate,glow}=GUN,{violet,bright}=PRISM;
+    const L=PRISM_LEVEL[t.level],m=L.size,head=V(0,L.head,.4),edge=L.trim||armor;
     const target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
     const to3=delta(offset(top,0,head.y,0),target);
     const k=1-Math.exp(-frameDt*10),yawGoal=Math.atan2(to3.x,to3.z);
@@ -678,53 +687,70 @@ function createBoard3D(canvas,input){
     const flare=Math.max(0,1-(clock-(t.shotAt??-9))/.35),pulse=.5+.5*Math.sin(clock*3+p.x);
     const crystal=tint(violet,bright,.25*pulse+flare);
     // The column, the crystal window down its front, and a step at its foot.
-    piece('box',navy,0,18,0,5.4,16,4.8);
+    const height=L.column-10,mid=(L.column+10)/2;
+    piece('box',navy,0,mid,0,5.4,height,4.8);
     piece('box',slate,0,17,2.45,3.6,10.4,.3);
     piece('gem',crystal,0,17,2.3,1.9,6.8,1.2,light);
     piece('box',slate,-2.4,11.2,3.2,1.6,1.4,1.8);
-    // Light rails up both sides, and the spine at the back standing above the head.
-    for(const side of [-1,1])piece('box',armor,side*3.05,17.4,.2,.8,14,5);
-    piece('box',armor,1.2,21.6,-2.9,3.2,22,1.6);
-    piece('box',armor,1.2,32.4,-1.8,3.2,1.2,3.6,metal,rot(X,-.25));
-    piece('box',bright,1.2,28,-3.75,.3,5,.25,light);
+    // Light rails up both sides.
+    for(const side of [-1,1])piece('box',armor,side*3.05,mid-.6,.2,.8,height-2,5);
+    // The spine at the back stands above the head: a light bar at level 1, a broad
+    // dark one with light edges and small lit marks above that.
+    const sy=(10.6+L.spine)/2,sh=L.spine-10.6;
+    if(t.level===1){
+      piece('box',armor,1.2,sy,-2.9,3.2,sh,1.6);
+      piece('box',bright,1.2,28,-3.75,.3,5,.25,light);
+    }else{
+      piece('box',navy,.8,sy,-3.2,4.6,sh,2.2);
+      for(const side of [-1,1])piece('box',edge,.8+side*2.45,sy,-3.2,.5,sh,2.4);
+      for(const y of [L.spine-4,L.spine-7.5])piece('box',bright,.8,y,-4.35,.4,1.6,.2,light);
+    }
+    piece('box',edge,t.level===1?1.2:.8,L.spine+.6,-2.2,t.level===1?3.2:5.4,1.2,4.2,metal,rot(X,-.25));
+    // Side pods: dark boxes with three lit slots, or crystal capsules in gold frames.
+    for(const side of [-1,1]){
+      const x=side*5;
+      if(L.pods==='slots'){
+        piece('box',armor,x,15,0,2.6,5.2,4);
+        piece('box',navy,x+side*.2,15,0,2.4,4.4,3.4);
+        for(const z of [-.8,0,.8])piece('box',bright,x+side*1.42,15,z,.2,2.6,.35,light);
+      }else if(L.pods==='capsules'){
+        piece('gem',crystal,x+side*.4,15,0,1.5,4.4,1.5,light);
+        for(const i of [-1,1])for(const j of [-1,1])piece('box',gold,x+side*.4+i*1.3,15,j*1.3,.5,5.6,.5);
+        for(const y of [-1,1])piece('box',gold,x+side*.4,15+y*2.9,0,3.2,.6,3.2);
+      }
+    }
     // The lens housing, tilting on its mount at the top of the column.
     const hq=yaw.clone().multiply(rot(X,-t.pitch3)),lens=actor(base.to(head.x,head.y,head.z),hq);
-    const back=kick(t,0)*.25,axial=rot(X,Math.PI/2);
+    const back=kick(t,0)*.25,axial=rot(X,Math.PI/2),z=d=>d*m-back;
     // An octagonal housing and rim around a faceted lens: a violet octagon with a brighter one on its face.
     const oct=axial.clone().multiply(rot(Y,TAU/16)),lit=.4*pulse+flare;
-    lens.piece('octagon',navy,0,0,2-back,3.5,4,3.5,metal,oct);
-    lens.piece('octagon',slate,0,0,4.2-back,3.9,.9,3.9,metal,oct);
-    lens.piece('octagon',tint(violet,bright,lit*.6),0,0,4.75-back,2.5,.5,2.5,light,oct);
-    lens.piece('octagon',tint(violet,bright,.35+lit),0,0,5.05-back,1.4,.3,1.4,light,oct);
-    // The hood: a light arc over the lens with a lit strip on top.
-    lens.piece('box',armor,0,3.9,3.2,5.4,1,4.4);
-    lens.piece('box',armor,0,3.2,5.6,5.4,1,1.2,metal,rot(X,.7));
-    lens.piece('box',bright,0,4.45,3.4,2.4,.2,.5,light);
-    t.tips3=[lens.to(0,0,5.8-back)];
+    lens.piece('octagon',navy,0,0,z(2),3.5*m,4*m,3.5*m,metal,oct);
+    lens.piece('octagon',slate,0,0,z(4.2),3.9*m,.9*m,3.9*m,metal,oct);
+    lens.piece('octagon',tint(violet,bright,lit*.6),0,0,z(4.75),2.5*m,.5*m,2.5*m,light,oct);
+    lens.piece('octagon',tint(violet,bright,.35+lit),0,0,z(5.05),1.4*m,.3*m,1.4*m,light,oct);
+    if(!L.jaws){
+      // The hood: a light arc over the lens with a lit strip on top.
+      lens.piece('box',armor,0,3.9,3.2,5.4,1,4.4);
+      lens.piece('box',armor,0,3.2,5.6,5.4,1,1.2,metal,rot(X,.7));
+      lens.piece('box',bright,0,4.45,3.4,2.4,.2,.5,light);
+    }else{
+      // C-shaped jaws reaching forward past the lens and turning in toward it.
+      const R=3.9*m;
+      for(const [jx,jy] of L.jaws){
+        const turn=rot(Z,Math.atan2(-jx,jy)),place=(r,zz,w,h,d,c,mat=metal)=>
+          lens.piece('box',c,jx*r,jy*r,zz,w,h,d,mat,turn);
+        const wide=jy?3.8*m:2.4*m;
+        place(R+.7,z(3.6),wide,1,5.4*m,jx&&!L.trim?armor:edge);
+        place(R-.5,z(6.2)+.4,wide,2.2,1,edge);
+        place(R+1.25,z(3.6),wide*.6,.2,.5,bright,light);
+      }
+    }
+    t.tips3=[lens.to(0,0,z(5.8))];
   }
   function tower(p,s,t){
     if(t.id===0)return gun(p,s,t);
     if(t.id===1)return cannon(p,s,t);
-    if(t.level===1)return laser3D(p,s,t);
-    // Models without a recorded muzzle shoot from above the pad.
-    delete t.tips3;
-    const c=types[t.id].color,l=t.level,trim=l===3?gold:l===2?ice:steel;
-    const base=offset(p,0,14,0),target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
-    const dir=delta(base,target).normalize();
-    const q=align(Z,dir);
-    const {to,piece}=actor(base,q);
-    drum(offset(p,0,6,0),12,8,0x162747);
-    ring(offset(p,0,7,0),Y,12,c);
-    part('ball',trim,base,V(10,10,10));
-    // Laser: orbiting focusing vanes surrounding a faceted plasma emitter.
-    piece('cut',0xc37dff,0,0,11,7,7,15,light,rot(Z,clock));
-    ring(to(0,0,10),dir,9,0xe7bdff);
-    for(let j=0;j<l+2;j++){
-      const a=TAU*j/(l+2)+clock*.65,x=10*Math.cos(a),y=10*Math.sin(a);
-      rod(to(x,y,1),to(x,y,18),3.4,trim,metal,'bolt');
-      rod(to(x,y,15),to(x*.65,y*.65,26),3,0x9942ee,metal,'nose');
-      part('ball',0xf8bbff,to(x,y,17),V(2,2,2),identity,light);
-    }
+    return laser3D(p,s,t);
   }
   function drone(e){
     const pos=onPath(e.d),r=enemyRadius(e);
