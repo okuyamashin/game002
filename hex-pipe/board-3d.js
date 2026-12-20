@@ -533,15 +533,24 @@ function createBoard3D(canvas,input){
     rod(lerp(foot,ram,.42),lerp(foot,ram,.48),1.55,glow,light);
     rod(mid,ram,.75,0xdfe7f1);
   }
-  /* ---------- Cannon, level 1 (design/cannon-sheet.png) ---------- */
+  /* ---------- Cannon, levels 1 to 3 (design/cannon-sheet.png) ---------- */
   // A mortar: a taller hexagonal plinth with orange hazard emblems, a turntable
   // with an orange light ring, and a U-shaped yoke holding a round dark bowl by two
   // glowing hubs. The bowl's mouth is a ring of orange blocks with light dashes and
   // a glowing core inside. It turns toward the target and fires high, so a farther
   // target lowers it a little; it kicks back along its axis on each shot.
-  const MORTAR={rust:0xc8642c,flame:0xffa23a,core:0xffd36b,pivot:18,mouth:5.2};
+  // Level 2 has a bigger bowl with a lit belt, glowing fuel tanks piped to the hubs
+  // and a fan of lit ribs in front. Level 3 is bigger again, with a second ring of
+  // light inside the mouth, larger framed tanks and angled orange wing plates.
+  const MORTAR={rust:0xc8642c,flame:0xffa23a,core:0xffd36b};
+  const MORTAR_LEVEL=[null,
+    {size:1,pivot:18,yoke:7.6,blocks:12},
+    {size:1.22,pivot:19.5,yoke:9.2,blocks:14,tank:{x:13.6,y:14.6,r:1.6,h:4.4}},
+    {size:1.42,pivot:21,yoke:10.6,blocks:16,tank:{x:15.6,y:15,r:2.1,h:5.8,frame:true}}
+  ];
   function cannon(p,s,t){
-    const top=offset(p,0,1.5,0),{armor,navy,slate,glow}=GUN,{rust,flame,core,pivot,mouth}=MORTAR;
+    const top=offset(p,0,1.5,0),{armor,navy,slate,glow}=GUN,{rust,flame,core}=MORTAR;
+    const L=MORTAR_LEVEL[t.level],{pivot,yoke}=L,m=L.size;
     const target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
     const to3=delta(offset(top,0,pivot,0),target),reach=Math.hypot(to3.x,to3.z);
     const k=1-Math.exp(-frameDt*9),yawGoal=Math.atan2(to3.x,to3.z),pitchGoal=clamp(1.15-reach/420,.72,1.05);
@@ -564,42 +573,79 @@ function createBoard3D(canvas,input){
       }
     }
     // Turntable with a ring of orange lights, in the yaw frame.
-    const yaw=rot(Y,t.yaw3),base=actor(top,yaw);
+    const yaw=rot(Y,t.yaw3),base=actor(top,yaw),X=V(1,0,0);
     part('drum',navy,offset(top,0,10,0),V(8.4,2.4,8.4),yaw);
     for(let i=0;i<10;i++){
       const a=i*TAU/10;
       base.piece('box',flame,6.9*Math.sin(a),11.25,6.9*Math.cos(a),2.6,.3,.9,light,rot(Y,a));
     }
     part('drum',slate,offset(top,0,11.8,0),V(5.6,1,5.6),yaw);
+    if(t.level>1){
+      // A fan of ribs across the front, each with a lit edge, leaning out from the bowl.
+      for(let i=0;i<7;i++){
+        const a=(i-3)*.36,turn=rot(Y,a).multiply(rot(X,.35)),x=6.4*Math.sin(a),z=6.4*Math.cos(a);
+        base.piece('box',t.level===3?rust:slate,x,13,z,.7,3.4,2.6,metal,turn);
+        base.piece('box',flame,x*1.06,13.3,z*1.06,.25,2.8,.3,light,turn);
+      }
+    }
     // The U-shaped yoke rises and flares out to the hubs on both sides of the bowl.
     for(const side of [-1,1]){
-      const a=V(side*4.6,11,0),b=V(side*7.6,pivot,0),d=delta(a,b);
+      const a=V(side*4.6,11,0),b=V(side*yoke,pivot,0),d=delta(a,b);
       base.piece('box',armor,(a.x+b.x)/2,(a.y+b.y)/2,0,1.8,d.length()+1.6,4.2,metal,rot(Z,-Math.atan2(d.x,d.y)));
-      base.piece('drum',navy,side*8.6,pivot,0,2.9,1.4,2.9,metal,rot(Z,Math.PI/2));
-      base.piece('hoop',flame,side*9.35,pivot,0,2,2,2,light,rot(Y,Math.PI/2));
-      base.piece('drum',armor,side*9.4,pivot,0,1.3,.5,1.3,metal,rot(Z,Math.PI/2));
-      base.piece('drum',slate,side*6.2,pivot,0,2,2.2,2,metal,rot(Z,Math.PI/2));
+      base.piece('drum',navy,side*(yoke+1),pivot,0,2.9,1.4,2.9,metal,rot(Z,Math.PI/2));
+      base.piece('hoop',flame,side*(yoke+1.75),pivot,0,2,2,2,light,rot(Y,Math.PI/2));
+      base.piece('drum',armor,side*(yoke+1.8),pivot,0,1.3,.5,1.3,metal,rot(Z,Math.PI/2));
+      base.piece('drum',slate,side*(yoke-1.4),pivot,0,2,2.2,2,metal,rot(Z,Math.PI/2));
+      const T=L.tank;
+      if(!T)continue;
+      // A glowing fuel tank with dark coil bands and light caps, piped up to the hub.
+      const x=side*T.x,{y,r,h}=T;
+      base.piece('drum',flame,x,y,0,r,h,r,light);
+      for(let j=0;j<4;j++)base.piece('drum',navy,x,y-h*.36+j*h*.24,0,r*1.06,.28,r*1.06);
+      for(const end of [-1,1])base.piece('drum',armor,x,y+end*(h/2+.45),0,r*1.2,.9,r*1.2);
+      base.piece('drum',slate,x,y-h/2-1.3,0,r*.5,1,r*.5);
+      // A bracket from the yoke holds the tank.
+      base.piece('box',slate,side*(5.6+T.x)/2,y-h*.3,0,T.x-5.6,.9,1.6);
+      const over=V(x,pivot+2.2,0),hub=V(side*(yoke+2.2),pivot+1.2,0);
+      rod(base.to(x,y+h/2+.9,0),base.to(over.x,over.y,0),.55,slate);
+      rod(base.to(over.x,over.y,0),base.to(hub.x,hub.y,0),.55,slate);
+      base.piece('ball',armor,over.x,over.y,0,.8,.8,.8);
+      if(T.frame){
+        // Level 3 houses the tank in an open frame of four posts, with an orange wing plate below.
+        for(const i of [-1,1])for(const j of [-1,1])base.piece('box',armor,x+i*(r+.35),y,j*(r+.35),.8,h+2.4,.8);
+        const wing=rot(Z,side*.5).multiply(rot(Y,-side*.35));
+        base.piece('box',rust,side*10.6,12.2,3.6,1.1,6,4.2,metal,wing);
+        base.piece('box',flame,side*11.2,12.2,3.6,.25,4.6,.5,light,wing);
+        base.piece('box',flame,side*11.1,12.4,2.4,.25,4.6,.5,light,wing);
+      }
     }
     // The bowl, in the pitch frame around the hubs, sliding back along its axis on a shot.
-    const r=kick(t,0)*.55,bowl=actor(base.to(0,pivot,0),yaw.clone().multiply(rot(V(1,0,0),-t.pitch3))),{piece}=bowl;
-    const axial=rot(V(1,0,0),Math.PI/2);
-    piece('ball',navy,0,0,-1.6-r,5.4,5.4,4);
-    piece('drum',slate,0,0,.9-r,5.7,1.6,5.7,metal,axial);
-    piece('drum',navy,0,0,2.1-r,4.6,2.6,4.6,metal,axial);
-    piece('drum',flame,0,0,3.42-r,4.3,.08,4.3,light,axial);
-    piece('drum',core,0,0,3.46-r,2.1,.08,2.1,light,axial);
-    for(let i=0;i<12;i++){
-      const a=(i+.5)*TAU/12,x=mouth*Math.sin(a),y=mouth*Math.cos(a),turn=rot(Z,-a);
-      piece('box',rust,x,y,3.4-r,2.75,1.7,2.6,metal,turn);
-      piece('box',flame,x*1.02,y*1.02,4.72-r,1.5,.38,.12,light,turn);
+    const kr=kick(t,0)*.55,bowl=actor(base.to(0,pivot,0),yaw.clone().multiply(rot(X,-t.pitch3))),{piece}=bowl;
+    const axial=rot(X,Math.PI/2),mouth=5.2*m,z=d=>d*m-kr;
+    piece('ball',navy,0,0,z(-1.6),5.4*m,5.4*m,4*m);
+    piece('drum',slate,0,0,z(.9),5.7*m,1.6*m,5.7*m,metal,axial);
+    piece('drum',navy,0,0,z(2.1),4.6*m,2.6*m,4.6*m,metal,axial);
+    piece('drum',flame,0,0,z(3.42),4.3*m,.08,4.3*m,light,axial);
+    piece('drum',core,0,0,z(3.46),2.1*m,.08,2.1*m,light,axial);
+    if(t.level>1){
+      // A lit belt: dashes around the band behind the rim.
+      for(let i=0;i<10;i++){
+        const a=(i+.5)*TAU/10;
+        piece('box',flame,5.78*m*Math.sin(a),5.78*m*Math.cos(a),z(.9),1.4*m,.12,.4*m,light,rot(Z,-a));
+      }
     }
-    t.tips3=[bowl.to(0,0,4.8-r)];
+    if(t.level===3)piece('hoop',core,0,0,z(3.5),3*m,3*m,1.2*m,light);
+    const n=L.blocks,wide=TAU*mouth/n*.9;
+    for(let i=0;i<n;i++){
+      const a=(i+.5)*TAU/n,x=mouth*Math.sin(a),y=mouth*Math.cos(a),turn=rot(Z,-a);
+      piece('box',rust,x,y,z(3.4),wide,1.7*m,2.6*m,metal,turn);
+      piece('box',flame,x*1.02,y*1.02,z(3.4)+1.32*m,wide*.55,.38*m,.12,light,turn);
+    }
+    t.tips3=[bowl.to(0,0,z(4.8))];
   }
   function tower(p,s,t){
     if(t.id===0)return gun(p,s,t);
-    if(t.id===1&&t.level===1)return cannon(p,s,t);
-    // Models without a recorded muzzle shoot from above the pad.
-    delete t.tips3;
+    if(t.id===1)return cannon(p,s,t);
     const c=types[t.id].color,l=t.level,trim=l===3?gold:l===2?ice:steel;
     const base=offset(p,0,14,0),target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
     const dir=delta(base,target).normalize();
@@ -608,31 +654,14 @@ function createBoard3D(canvas,input){
     drum(offset(p,0,6,0),12,8,0x162747);
     ring(offset(p,0,7,0),Y,12,c);
     part('ball',trim,base,V(10,10,10));
-    const recoil=clamp((t.cooldown-types[t.id].delay+.13)/.13,0,1)*3;
-    if(t.id===1){
-      // Heavy launcher, armored side pods and orange warheads.
-      piece('box',0x80391e,0,0,1,22,15,16);
-      for(let j=0;j<l;j++){
-        const x=(j-(l-1)*.5)*9;
-        rod(to(x,1,-8),to(x,1,14-recoil),l===1?7:5,0x342847,metal,'bolt');
-        rod(to(x,1,6),to(x,1,13-recoil),l===1?7.6:5.4,trim,metal,'bolt');
-        rod(to(x,1,13-recoil),to(x,1,21-recoil),4.4,c,light,'nose');
-      }
-      for(const side of [-1,1]){
-        const x=side*(10+l);
-        piece('box',0xe76525,x,0,-1,5,17,17);
-        for(const y of [-4,0,4])piece('box',gold,x,y,8,4,2,2,light);
-      }
-    }else{
-      // Orbiting focusing vanes surrounding a faceted plasma emitter.
-      piece('cut',0xc37dff,0,0,11,7,7,15,light,rot(Z,clock));
-      ring(to(0,0,10),dir,9,0xe7bdff);
-      for(let j=0;j<l+2;j++){
-        const a=TAU*j/(l+2)+clock*.65,x=10*Math.cos(a),y=10*Math.sin(a);
-        rod(to(x,y,1),to(x,y,18),3.4,trim,metal,'bolt');
-        rod(to(x,y,15),to(x*.65,y*.65,26),3,0x9942ee,metal,'nose');
-        part('ball',0xf8bbff,to(x,y,17),V(2,2,2),identity,light);
-      }
+    // Laser: orbiting focusing vanes surrounding a faceted plasma emitter.
+    piece('cut',0xc37dff,0,0,11,7,7,15,light,rot(Z,clock));
+    ring(to(0,0,10),dir,9,0xe7bdff);
+    for(let j=0;j<l+2;j++){
+      const a=TAU*j/(l+2)+clock*.65,x=10*Math.cos(a),y=10*Math.sin(a);
+      rod(to(x,y,1),to(x,y,18),3.4,trim,metal,'bolt');
+      rod(to(x,y,15),to(x*.65,y*.65,26),3,0x9942ee,metal,'nose');
+      part('ball',0xf8bbff,to(x,y,17),V(2,2,2),identity,light);
     }
   }
   function drone(e){
