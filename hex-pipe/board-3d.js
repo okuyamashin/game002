@@ -418,17 +418,25 @@ function createBoard3D(canvas,input){
     }
     return {to,piece};
   }
-  /* ---------- Gun, level 1 (design/gun-sheet.png) ---------- */
+  /* ---------- Gun, levels 1 and 2 (design/gun-sheet.png) ---------- */
   // A hexagonal plinth and a turntable that turns to face the target. Two slanted
   // side arms carry a pivot behind the centre; the head tilts on it, propped up by
-  // a hydraulic ram in front, with one square barrel that recoils on each shot.
+  // a hydraulic ram in front. Level 1 has one square barrel. Level 2 widens the
+  // head for two barrels that fire in turn, adds cooling fins on top and armored
+  // side plates with slanted light strips.
   // Units: the pad's top face is y=0 and its hexagon has a radius of 16.
   const GUN={armor:0xb9c4d3,navy:0x1b2640,slate:0x313d57,glow:0x45eaff,pivot:V(0,17.5,-4)};
+  const GUN_LEVEL=[null,
+    {half:4.7,arm:6.2,barrels:[0],tube:3.4,tip:4.2,strips:[-1,1]},
+    {half:7,arm:8.4,barrels:[-2.8,2.8],tube:3.1,tip:3.9,strips:[1]}
+  ];
+  // A barrel kicks straight back when it fires and eases forward again.
+  const kick=(t,i)=>{const u=(clock-(t.fired3?.[i]??-9))/.16;return u<0||u>=1?0:2.6*(1-u)*(1-u)};
   let frameDt=0;
   // Turn toward the goal angle along the shorter way round.
   const ease=(from,to,k)=>from+(Math.atan2(Math.sin(to-from),Math.cos(to-from)))*k;
-  function gunLevel1(p,s,t){
-    const top=offset(p,0,1.5,0),{armor,navy,slate,glow,pivot}=GUN;
+  function gun(p,s,t){
+    const top=offset(p,0,1.5,0),{armor,navy,slate,glow,pivot}=GUN,L=GUN_LEVEL[t.level],h=L.half;
     // Aim: yaw on the turntable, pitch on the pivot, both eased so the turret swings.
     const target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
     const to3=delta(offset(top,0,pivot.y,0),target);
@@ -455,33 +463,47 @@ function createBoard3D(canvas,input){
     part('hexdrum',slate,offset(top,0,10.4,0),V(7,1.2,7),yaw);
     // Side arms run from the turntable up and back to the pivot hubs.
     for(const side of [-1,1]){
-      const x=side*6.2,a=V(x,10.6,.4),b=V(x,pivot.y,pivot.z),d=delta(a,b);
+      const x=side*L.arm,a=V(x,10.6,.4),b=V(x,pivot.y,pivot.z),d=delta(a,b);
       base.piece('box',armor,x,(a.y+b.y)/2,(a.z+b.z)/2,1.5,d.length()+3,4,metal,rot(V(1,0,0),Math.atan2(d.z,d.y)));
-      base.piece('drum',navy,side*7.3,pivot.y,pivot.z,2.6,1.2,2.6,metal,rot(Z,Math.PI/2));
-      base.piece('drum',armor,side*8,pivot.y,pivot.z,1.5,.8,1.5,metal,rot(Z,Math.PI/2));
+      base.piece('drum',navy,side*(L.arm+1.1),pivot.y,pivot.z,2.6,1.2,2.6,metal,rot(Z,Math.PI/2));
+      base.piece('drum',armor,side*(L.arm+1.8),pivot.y,pivot.z,1.5,.8,1.5,metal,rot(Z,Math.PI/2));
     }
     // Head, in the pitch frame around the pivot.
     const hq=yaw.clone().multiply(rot(V(1,0,0),-t.pitch3)),head=actor(base.to(pivot.x,pivot.y,pivot.z),hq),{piece}=head;
-    const recoil=clamp((t.cooldown-types[0].delay+.13)/.13,0,1)*2.6;
     // The body is lower at the back, where the top shell slopes down behind the pivot.
-    piece('box',navy,0,4.6,1.2,9.4,6.6,14);
-    piece('box',navy,0,8.9,2.8,9.4,2.2,9.8);
-    piece('box',armor,0,10.4,2.9,10.2,3.4,9.6);
-    piece('box',armor,0,9.4,-4.3,10.2,1.1,6.4,metal,rot(V(1,0,0),-.62));
-    piece('box',glow,0,12.15,2.2,1.8,.25,4.6,light);
+    piece('box',navy,0,4.6,1.2,2*h,6.6,14);
+    piece('box',navy,0,8.9,2.8,2*h,2.2,9.8);
+    piece('box',armor,0,10.4,2.9,2*h+.8,3.4,9.6);
+    piece('box',armor,0,9.4,-4.3,2*h+.8,1.1,6.4,metal,rot(V(1,0,0),-.62));
     for(const side of [-1,1]){
-      piece('box',armor,side*5,4.6,2.6,.9,6.4,9.6);
-      piece('box',glow,side*5.5,3.6,1,.2,.9,4.8,light);
-      for(const z of [-1.8,-3,-4.2])piece('box',navy,side*5.2,8.6,z,.4,.45,.8);
+      piece('box',armor,side*(h+.3),4.6,2.6,.9,6.4,9.6);
+      piece('box',glow,side*(h+.8),3.6,1,.2,.9,4.8,light);
+      for(const z of [-1.8,-3,-4.2])piece('box',navy,side*(h+.5),8.6,z,.4,.45,.8);
     }
-    // The barrel: a collar, a square tube with a light strip, and a heavier tip block.
-    piece('box',slate,0,5.2,8.8,5.4,5.4,2.6);
-    piece('box',slate,0,5.2,15.6-recoil,3.4,3.4,12);
-    for(const side of [-1,1])piece('box',glow,side*1.75,5.2,15.6-recoil,.2,.7,5.4,light);
-    piece('box',armor,0,5.2,21.6-recoil,4.2,4.2,3.6);
-    piece('box',0x070b14,0,5.2,23.45-recoil,2.2,2.2,.2,light);
-    for(const side of [-1,1])piece('box',navy,side*2.15,5.2,21.2-recoil,.15,.5,1.6);
-    t.tip3=head.to(0,5.2,23.6-recoil);
+    if(t.level===1)piece('box',glow,0,12.15,2.2,1.8,.25,4.6,light);
+    else{
+      // Cooling fins on a raised block, a light under their front, and a marker between the barrels.
+      piece('box',navy,0,12.9,-.4,6.4,1.6,6.2);
+      for(let i=0;i<5;i++)piece('box',slate,(i-2)*1.2,14.4,-.6,.45,1.6,5.4);
+      piece('box',glow,0,10.9,7.72,2.6,.5,.2,light);
+      piece('box',glow,0,8.2,8.15,.9,.5,.2,light);
+      // Armored side plates with four slanted light strips.
+      for(const side of [-1,1]){
+        piece('box',armor,side*(h+1.2),4.9,3.4,.9,7,10.2);
+        for(let j=0;j<4;j++)piece('box',glow,side*(h+1.7),4.9,1.6+1.1*j,.2,3,.45,light,rot(V(1,0,0),.42));
+      }
+    }
+    // The barrels: a collar, a square tube with light strips, and a heavier tip block.
+    piece('box',slate,0,5.2,8.8,L.barrels.at(-1)-L.barrels[0]+L.tube+2,5.4,2.6);
+    t.tips3=L.barrels.map((x,i)=>{
+      const r=kick(t,i),w=L.tube,tip=L.tip;
+      piece('box',slate,x,5.2,15.6-r,w,w,12);
+      for(const side of L.strips)piece('box',glow,x+side*(w/2+.05),5.2,15.6-r,.2,.7,5.4,light);
+      piece('box',armor,x,5.2,21.6-r,tip,tip,3.6);
+      piece('box',0x070b14,x,5.2,23.45-r,tip*.52,tip*.52,.2,light);
+      for(const side of [-1,1])piece('box',navy,x+side*(tip/2+.05),5.2,21.2-r,.15,.5,1.6);
+      return head.to(x,5.2,23.6-r);
+    });
     // The hydraulic ram: its foot is fixed on the turntable, its head follows the pitch.
     const foot=base.to(0,10.8,4.6),ram=head.to(0,.4,6.4),mid=lerp(foot,ram,.55);
     rod(foot,mid,1.35,navy);
@@ -489,7 +511,9 @@ function createBoard3D(canvas,input){
     rod(mid,ram,.75,0xdfe7f1);
   }
   function tower(p,s,t){
-    if(t.id===0&&t.level===1)return gunLevel1(p,s,t);
+    if(t.id===0&&GUN_LEVEL[t.level])return gun(p,s,t);
+    // Models without barrel tips shoot from above the pad.
+    delete t.tips3;
     const c=types[t.id].color,l=t.level,trim=l===3?gold:l===2?ice:steel;
     const base=offset(p,0,14,0),target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
     const dir=delta(base,target).normalize();
@@ -561,9 +585,9 @@ function createBoard3D(canvas,input){
 
   // 2D coordinates from the simulation, placed on the matching pad or pipe.
   const spot=(x,y)=>atSlot(x,y)||mapPoint(x,y);
-  // Shots leave from the barrel tip where a model records one.
+  // Shots leave from a barrel tip where a model records one.
   function muzzle(x,y){
-    const tip=slots.find(s=>s.x===x&&s.y===y)?.tower?.tip3;
+    const tip=slots.find(s=>s.x===x&&s.y===y)?.tower?.tips3?.[0];
     return tip?tip.clone():offset(spot(x,y),0,20,0);
   }
   const enemyColor=e=>e.slow>0?'#bb99ff':e.boss?'#ff58ae':e.tank?'#ff735a':e.fast?'#ffc143':'#ff4965';
@@ -811,8 +835,16 @@ function createBoard3D(canvas,input){
   // Turn new 2D effects into 3D blasts the first time they are seen.
   function spawn(f){
     if(f.kind==='bullet'||f.kind==='missile'||f.kind==='laser'){
-      const from=slots.find(s=>s.x===f.x&&s.y===f.y);
-      if(from?.tower)from.tower.shotAt=clock;
+      const from=slots.find(s=>s.x===f.x&&s.y===f.y),t=from?.tower;
+      if(t){
+        t.shotAt=clock;
+        // Barrels take turns: this one kicks back, and the shot leaves from its tip.
+        if(f.kind==='bullet'&&t.tips3){
+          const i=t.turn3=((t.turn3??-1)+1)%t.tips3.length;
+          (t.fired3??=[])[i]=clock;
+          f.from3=t.tips3[i].clone();
+        }
+      }
     }
     if(f.kind==='boom')explode(spot(f.x,f.y),.85+.2*f.level);
     else if(f.kind==='spark')hitSpark(spot(f.x,f.y),'mint',4+2*f.level);
@@ -914,7 +946,7 @@ function createBoard3D(canvas,input){
   }
 
   function shot(g,f,p){
-    const from=muzzle(f.x,f.y),to=onPath(f.target.d);
+    const from=f.from3||muzzle(f.x,f.y),to=onPath(f.target.d);
     if(f.kind==='bullet'){
       const at=u=>project(lerp(from,to,u));
       const a=at(Math.max(0,p-.3)),b=at(p),w=clamp(b.scale*3,1.5,6)*(1+.25*(f.level-1));
