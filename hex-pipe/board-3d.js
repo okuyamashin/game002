@@ -528,7 +528,7 @@ function createBoard3D(canvas,input){
     fragmentShader:`uniform sampler2D map;varying vec2 vUv;varying vec4 vColor;
       void main(){vec4 t=texture2D(map,vUv);gl_FragColor=vec4(vColor.rgb*t.rgb,t.a*vColor.a);}`}),3);
   // Smoke is drawn back to front, shaded by the key light and lit by the blasts.
-  const smokeSys=instanced([['iPos',3],['iSize',1],['iRot',1],['iColor',4],['iTile',1]],3000);
+  const smokeSys=instanced([['iPos',3],['iSize',1],['iRot',1],['iColor',4],['iTile',1]],4000);
   const smokeMat=new T.ShaderMaterial({transparent:true,depthWrite:false,
     uniforms:{map:{value:smokeAtlas},uLight:{value:new T.Vector2(0,1)},uAmb:{value:V(.78,.84,1)},...lightUniforms},vertexShader:BILL_VS,
     fragmentShader:`uniform sampler2D map;uniform vec2 uLight;uniform vec3 uAmb;varying vec2 vUv;varying vec4 vColor;varying vec2 vQ;varying vec3 vLit;
@@ -612,6 +612,25 @@ function createBoard3D(canvas,input){
     add({kind:'smoke',x:p.x,y:p.y,z:p.z,vx:rand(-.5,.5)*U,vy:rand(-.5,.5)*U,vz:rand(-.5,.5)*U,drag:1,life:rand(1.2,2),
       r0:.5*U*r,r1:rand(2.2,3.4)*U*r,rot:rand(0,7),vr:0,tile:Math.random()*4|0,peak});
   }
+  // A destroyed unit keeps billowing smoke for a while. Seconds of emission per
+  // kind; each puff then lives about 4.5 s more, so a normal kill clears in ~6 s,
+  // a tank in ~7 s and the boss in ~12 s. Rising puffs leave the pipe readable.
+  const WRECK={kill:{time:1.6,rate:22,size:1.25},heavy:{time:2.8,rate:24,size:1.6},boss:{time:8,rate:30,size:2.4}};
+  const wrecks=[];
+  function wreck(p,kind){wrecks.push({p,age:0,...WRECK[kind]})}
+  function billow(w,dt){
+    w.age+=dt;
+    // Thick at first, thinning out; half as much when the screen is already smoky.
+    const fade=1-w.age/w.time,busy=smokeSys.n>1800?.5:1;
+    w.carry=(w.carry||0)+w.rate*fade*busy*dt;
+    for(;w.carry>=1;w.carry--){
+      const k=w.size*U,d=randDir();
+      add({kind:'smoke',wreck:true,x:w.p.x+d[0]*3*k,y:w.p.y+Math.abs(d[1])*2*k,z:w.p.z+d[2]*3*k,
+        vx:d[0]*4*k,vy:rand(5,9)*k,vz:d[2]*4*k,drag:.7,life:rand(3.6,5),
+        r0:rand(3,4)*k,r1:rand(9,14)*k*(.7+.3*fade),rot:rand(0,7),vr:rand(-.3,.3),tile:Math.random()*4|0,peak:rand(.6,.8)*(.6+.4*fade)});
+    }
+    if(w.age<w.time*.6&&Math.random()<dt*6*fade)add({kind:'ember',x:w.p.x,y:w.p.y,z:w.p.z,vx:rand(-6,6)*U,vy:rand(4,12)*U,vz:rand(-6,6)*U,drag:1.2,life:rand(.8,1.6),r:rand(.25,.45)*U,ph:rand(0,7),pal:'fire'});
+  }
   const towerPal={'#56ffcf':'mint','#ffb355':'fire','#cc95ff':'violet'};
   // Turn new 2D effects into 3D blasts the first time they are seen.
   function spawn(f){
@@ -621,6 +640,7 @@ function createBoard3D(canvas,input){
     else if(f.kind==='cash'){
       const reward=Number(f.text.slice(1)),boss=reward>=40,p=spot(f.x,f.y);
       explode(p,boss?2.6:reward>=11?1.15:.65,boss?'plasma':'fire');
+      wreck(p,boss?'boss':reward>=11?'heavy':'kill');
       if(boss)for(let i=1;i<=3;i++)setTimeout(()=>explode(offset(p,rand(-30,30),rand(-10,20),rand(-30,30)),1,'fire',{debris:false}),i*180);
     }else if(f.kind==='pop'&&f.color==='#ff415c')explode(nodes[6],1.4,'fire',{debris:false});
     else if(f.kind==='pop'&&towerPal[f.color]){
@@ -649,6 +669,7 @@ function createBoard3D(canvas,input){
           break;
       }
     }
+    for(let i=wrecks.length-1;i>=0;i--){billow(wrecks[i],dt);if(wrecks[i].age>=wrecks[i].time)wrecks.splice(i,1)}
     for(const F of flashes){F.t+=dt;for(const l of F.lamps)l.intensity=F.peak*Math.exp(-F.t*5)}
   }
   const camFwd=V(),keyLight=V(-4,8,3).normalize(),tmp=V();
@@ -683,7 +704,8 @@ function createBoard3D(canvas,input){
         }
         case 'spark':{const c=palAt(p.pal,t*.6);pushStreak(p.x,p.y,p.z,p.x-p.vx*.03,p.y-p.vy*.03,p.z-p.vz*.03,p.w*(1-t*.5),...c,1-t);break}
         case 'smoke':{
-          const r=p.r0+(p.r1-p.r0)*easeOutCubic(t),a=Math.min(1,t/.06)*Math.pow(1-t,1.3)*p.peak;
+          // Wreck smoke swells in softly and lingers before it thins.
+          const r=p.r0+(p.r1-p.r0)*easeOutCubic(t),a=(p.wreck?Math.min(1,t/.15)*Math.pow(1-t,1.1):Math.min(1,t/.06)*Math.pow(1-t,1.3))*p.peak;
           smokes.push({p,r,a,t,d:(p.x-cam.x)*camFwd.x+(p.y-cam.y)*camFwd.y+(p.z-cam.z)*camFwd.z});
           break;
         }
@@ -692,7 +714,8 @@ function createBoard3D(canvas,input){
     smokes.sort((a,b)=>b.d-a.d);
     for(const s of smokes){
       if(smokeSys.n>=smokeSys.cap)break;
-      const p=s.p,n=smokeSys.n++,g=.16+.36*Math.min(1,s.t*1.6);// soot black to grey
+      // Blast smoke goes from soot black to grey; wreck smoke from dark to pale grey.
+      const p=s.p,n=smokeSys.n++,g=p.wreck?.38+.5*Math.min(1,s.t*2):.16+.36*Math.min(1,s.t*1.6);
       S.iPos[n*3]=p.x;S.iPos[n*3+1]=p.y;S.iPos[n*3+2]=p.z;S.iSize[n]=s.r*2.6;S.iRot[n]=p.rot;
       S.iColor[n*4]=g;S.iColor[n*4+1]=g*.97;S.iColor[n*4+2]=g*.95;S.iColor[n*4+3]=s.a;S.iTile[n]=p.tile;
     }
