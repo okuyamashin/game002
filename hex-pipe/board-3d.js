@@ -418,7 +418,78 @@ function createBoard3D(canvas,input){
     }
     return {to,piece};
   }
+  /* ---------- Gun, level 1 (design/gun-sheet.png) ---------- */
+  // A hexagonal plinth and a turntable that turns to face the target. Two slanted
+  // side arms carry a pivot behind the centre; the head tilts on it, propped up by
+  // a hydraulic ram in front, with one square barrel that recoils on each shot.
+  // Units: the pad's top face is y=0 and its hexagon has a radius of 16.
+  const GUN={armor:0xb9c4d3,navy:0x1b2640,slate:0x313d57,glow:0x45eaff,pivot:V(0,17.5,-4)};
+  let frameDt=0;
+  // Turn toward the goal angle along the shorter way round.
+  const ease=(from,to,k)=>from+(Math.atan2(Math.sin(to-from),Math.cos(to-from)))*k;
+  function gunLevel1(p,s,t){
+    const top=offset(p,0,1.5,0),{armor,navy,slate,glow,pivot}=GUN;
+    // Aim: yaw on the turntable, pitch on the pivot, both eased so the turret swings.
+    const target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
+    const to3=delta(offset(top,0,pivot.y,0),target);
+    const yawGoal=Math.atan2(to3.x,to3.z),pitchGoal=clamp(Math.atan2(to3.y,Math.hypot(to3.x,to3.z)),-.38,.45);
+    const k=1-Math.exp(-frameDt*14);
+    t.yaw3=t.yaw3===undefined?yawGoal:ease(t.yaw3,yawGoal,k);
+    t.pitch3=t.pitch3===undefined?pitchGoal:t.pitch3+(pitchGoal-t.pitch3)*k;
+    // Plinth: a dark recessed foot, a light upper band with glowing strips, a chamfered top.
+    drum(offset(top,0,1,0),12.2,2,navy);
+    drum(offset(top,0,3.8,0),13,3.6,armor);
+    drum(offset(top,0,6,0),11.4,.8,armor);
+    for(let i=0;i<6;i++){
+      const a=(i+.5)*TAU/6,face=rot(Y,a),n=V(Math.sin(a),0,Math.cos(a));
+      part('box',glow,top.clone().addScaledVector(n,11.32).add(V(0,3.9,0)),V(5.2,.9,.3),face,light);
+      part('box',navy,top.clone().addScaledVector(n,10.9).add(V(0,6.1,0)),V(4,.5,1),face);
+    }
+    // Turntable, in the yaw frame.
+    const yaw=rot(Y,t.yaw3),base=actor(top,yaw);
+    part('drum',navy,offset(top,0,8.2,0),V(8.6,3.4,8.6),yaw);
+    for(let i=0;i<8;i++){
+      const a=i*TAU/8;
+      base.piece('box',glow,8.65*Math.sin(a),8.4,8.65*Math.cos(a),2.4,.8,.3,light,rot(Y,a));
+    }
+    part('hexdrum',slate,offset(top,0,10.4,0),V(7,1.2,7),yaw);
+    // Side arms run from the turntable up and back to the pivot hubs.
+    for(const side of [-1,1]){
+      const x=side*6.2,a=V(x,10.6,.4),b=V(x,pivot.y,pivot.z),d=delta(a,b);
+      base.piece('box',armor,x,(a.y+b.y)/2,(a.z+b.z)/2,1.5,d.length()+3,4,metal,rot(V(1,0,0),Math.atan2(d.z,d.y)));
+      base.piece('drum',navy,side*7.3,pivot.y,pivot.z,2.6,1.2,2.6,metal,rot(Z,Math.PI/2));
+      base.piece('drum',armor,side*8,pivot.y,pivot.z,1.5,.8,1.5,metal,rot(Z,Math.PI/2));
+    }
+    // Head, in the pitch frame around the pivot.
+    const hq=yaw.clone().multiply(rot(V(1,0,0),-t.pitch3)),head=actor(base.to(pivot.x,pivot.y,pivot.z),hq),{piece}=head;
+    const recoil=clamp((t.cooldown-types[0].delay+.13)/.13,0,1)*2.6;
+    // The body is lower at the back, where the top shell slopes down behind the pivot.
+    piece('box',navy,0,4.6,1.2,9.4,6.6,14);
+    piece('box',navy,0,8.9,2.8,9.4,2.2,9.8);
+    piece('box',armor,0,10.4,2.9,10.2,3.4,9.6);
+    piece('box',armor,0,9.4,-4.3,10.2,1.1,6.4,metal,rot(V(1,0,0),-.62));
+    piece('box',glow,0,12.15,2.2,1.8,.25,4.6,light);
+    for(const side of [-1,1]){
+      piece('box',armor,side*5,4.6,2.6,.9,6.4,9.6);
+      piece('box',glow,side*5.5,3.6,1,.2,.9,4.8,light);
+      for(const z of [-1.8,-3,-4.2])piece('box',navy,side*5.2,8.6,z,.4,.45,.8);
+    }
+    // The barrel: a collar, a square tube with a light strip, and a heavier tip block.
+    piece('box',slate,0,5.2,8.8,5.4,5.4,2.6);
+    piece('box',slate,0,5.2,15.6-recoil,3.4,3.4,12);
+    for(const side of [-1,1])piece('box',glow,side*1.75,5.2,15.6-recoil,.2,.7,5.4,light);
+    piece('box',armor,0,5.2,21.6-recoil,4.2,4.2,3.6);
+    piece('box',0x070b14,0,5.2,23.45-recoil,2.2,2.2,.2,light);
+    for(const side of [-1,1])piece('box',navy,side*2.15,5.2,21.2-recoil,.15,.5,1.6);
+    t.tip3=head.to(0,5.2,23.6-recoil);
+    // The hydraulic ram: its foot is fixed on the turntable, its head follows the pitch.
+    const foot=base.to(0,10.8,4.6),ram=head.to(0,.4,6.4),mid=lerp(foot,ram,.55);
+    rod(foot,mid,1.35,navy);
+    rod(lerp(foot,ram,.42),lerp(foot,ram,.48),1.55,glow,light);
+    rod(mid,ram,.75,0xdfe7f1);
+  }
   function tower(p,s,t){
+    if(t.id===0&&t.level===1)return gunLevel1(p,s,t);
     const c=types[t.id].color,l=t.level,trim=l===3?gold:l===2?ice:steel;
     const base=offset(p,0,14,0),target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
     const dir=delta(base,target).normalize();
@@ -490,7 +561,11 @@ function createBoard3D(canvas,input){
 
   // 2D coordinates from the simulation, placed on the matching pad or pipe.
   const spot=(x,y)=>atSlot(x,y)||mapPoint(x,y);
-  const muzzle=(x,y)=>offset(spot(x,y),0,20,0);
+  // Shots leave from the barrel tip where a model records one.
+  function muzzle(x,y){
+    const tip=slots.find(s=>s.x===x&&s.y===y)?.tower?.tip3;
+    return tip?tip.clone():offset(spot(x,y),0,20,0);
+  }
   const enemyColor=e=>e.slow>0?'#bb99ff':e.boss?'#ff58ae':e.tank?'#ff735a':e.fast?'#ffc143':'#ff4965';
   // Flat range of a tower, stretched like the pad layout around its hexagon.
   function rangeRing(g,s,r,color){
@@ -884,7 +959,7 @@ function createBoard3D(canvas,input){
   // Rebuild the moving parts each frame, render, then paint labels and effects on top.
   let lastNow=performance.now();
   function draw(g){
-    const dt=clamp(clock-lastClock,0,.1);lastClock=clock;
+    const dt=clamp(clock-lastClock,0,.1);lastClock=clock;frameDt=dt;
     const now=performance.now();
     if(tour)updateTour(clamp((now-lastNow)/1000,0,.1));
     lastNow=now;
