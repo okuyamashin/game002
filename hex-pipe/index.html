@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>HEX PIPE — Tower Defense</title>
+<title>HEX COMMAND — Voice Controlled Tower Defense</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{color-scheme:dark;--mint:#59ffce;--navy:#090f24;--text:#f2f7ff;--dim:#9aacd1;--line:#3f537e;--u:clamp(12px,min(1.26vw,1.95vh),19px)}
@@ -16,7 +16,7 @@ button:focus-visible{outline:3px solid white;outline-offset:4px}
 [hidden]{display:none!important}
 header,.stats,.stat,.tools,.dock,.hudButton,.price,.deploy,.upgrade,.helpRow,.titleBar,#tip{display:flex;align-items:center}
 header{height:4.9em;padding:0 3.6vw;justify-content:space-between;background:#090f24f5;border-bottom:1px solid #425779;box-shadow:0 4px 16px #04091a66;z-index:1}
-#brand{width:11.7em}
+#brand{width:16.5em;height:auto;min-width:0}
 .stats{gap:2.1em;letter-spacing:.04em}
 .stat{gap:.65em;white-space:nowrap}
 .stat+.stat{border-left:1px solid #2a3454;padding-left:2.1em}
@@ -139,7 +139,8 @@ h2{font-size:1.45em;margin:.5em 0 .75em;letter-spacing:.08em}
 @media(max-aspect-ratio:1/1),(max-width:720px) and (orientation:portrait){
 :root{--u:clamp(12px,3.35vw,17px)}
 header{flex-wrap:wrap;height:7.4em;padding:.5em 4vw;gap:.3em}
-#brand{width:min(9.7em,34vw)}
+#brand{width:min(15em,36vw)}
+.tools{font-size:.89em;gap:.32em}
 .stats{order:3;width:100%;justify-content:space-evenly;gap:.5em}
 .stat{gap:.4em}.stat+.stat{padding-left:4vw}.stat canvas{width:1.55em}
 .num{font-size:1.21em}.waveLabel{font-size:.84em}
@@ -161,7 +162,7 @@ footer{padding:.32em 2vw .7em}
 .stats{gap:.9em}.stat+.stat{padding-left:.9em}.key{display:none}
 }
 @media(max-width:365px){
-  .tools{gap:.32em}#brand{width:31vw}
+  .tools{gap:.25em;font-size:.85em}#brand{width:32vw}
   #radio{gap:.35em}#radio button{padding:0 .4em}
 }
 </style>
@@ -170,7 +171,7 @@ footer{padding:.32em 2vw .7em}
 <main>
 <canvas id="space"></canvas>
 <header>
-<canvas id="brand" aria-label="HEX PIPE Tower Defense"></canvas>
+<img id="brand" src="logo.svg" width="294" height="50" alt="HEX COMMAND — Voice Controlled Tower Defense">
 <div class="stats">
 <div class="stat" aria-label="ライフ"><canvas data-icon="heart"></canvas><span class="num"><span id="life">10</span><small> / 10</small></span></div>
 <div class="stat" aria-label="所持コイン"><canvas data-icon="coin"></canvas><span id="money" class="num">150</span></div>
@@ -325,21 +326,6 @@ function icon(c,k){
       g.fill(p,'evenodd');
     }
   }
-}
-function logo(){
-  const g=context($('#brand'),193,43,4);
-  const mint='#57f9d1';
-  poly(g,'#0d3442',[[20,1],[37,11],[37,31],[20,41],[3,31],[3,11]],mint,2.4);
-  poly(g,mint,[[10,13],[15,10],[15,19],[25,19],[25,10],[30,13],[30,29],[25,32],[25,23],[15,23],[15,32],[10,29]]);
-  poly(g,cream,[[20,7],[22.7,9],[22.7,15],[17.3,15],[17.3,9]]);
-  g.save();g.translate(48,0);g.transform(1,0,-.12,1,2,0);
-  g.font='1000 29px "Avenir Next",Arial,sans-serif';
-  g.scale(141/g.measureText('HEXPIPE').width,1);
-  g.fillStyle=cream;g.fillText('HEX',0,25);
-  g.fillStyle=mint;g.fillText('PIPE',g.measureText('HEX').width,25);
-  g.restore();
-  g.fillStyle='#abbfdf';g.font='bold 10px Arial,sans-serif';
-  [...'TOWER DEFENSE'].forEach((ch,i)=>g.fillText(ch,48+i*11.16,40));
 }
 function random(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
 function scenery(){
@@ -628,7 +614,7 @@ types.forEach((t,id)=>{
   paintArt(el.querySelector('canvas'),id);
   el.onclick=()=>choose(id);$('#choices').append(el);
 });
-logo();document.querySelectorAll('[data-icon]').forEach(c=>icon(c,c.dataset.icon));
+document.querySelectorAll('[data-icon]').forEach(c=>icon(c,c.dataset.icon));
 const cards=Array.from($('#choices').children);
 let portrait,g,hover=null,selected=null,choice=0,life=10,money=150,wave=0,speed=1;
 let running=false,modal='',elapsed=0,spawned=0,kills=0,clock=0,flashUntil=0;
@@ -1273,7 +1259,8 @@ voiceChoice.onchange=()=>{
   preferredVoice=voiceChoice.value;
   try{localStorage.setItem(voiceKey,preferredVoice)}catch{}
 };
-$('#previewVoice').onclick=()=>respond('Systems online. Ready for your command.',true);
+const greeting='Hex Command online. Awaiting your orders, Commander.';
+$('#previewVoice').onclick=()=>respond(greeting,true);
 function radioText(message,warning=false){
   $('#reply').textContent=message;
   $('#reply').classList.toggle('warning',warning);
@@ -1310,16 +1297,20 @@ function waitForOrder(ms=250){
   clearTimeout(restartTimer);micStatus();
   if(canListen()&&!utterance)restartTimer=setTimeout(beginListening,ms);
 }
-function respond(text,preview=false){
-  // Never feed a synthesized acknowledgement back into the recognizer.
-  disconnect();cancelReply();radioText(text);
-  if(!replies&&!preview){waitForOrder();return}
+function voiceLine(text){
   if(!voices.length)refreshVoices();
   const voice=voices.find(v=>voiceId(v)===preferredVoice)||voices[0];
   const line=new SpeechSynthesisUtterance(text);
   if(voice)line.voice=voice;
   line.lang=voice?.lang||'en-US';
   line.rate=1;line.pitch=1;
+  return line;
+}
+function respond(text,preview=false){
+  // Never feed a synthesized acknowledgement back into the recognizer.
+  disconnect();cancelReply();radioText(text);
+  if(!replies&&!preview){waitForOrder();return}
+  const line=voiceLine(text);
   utterance=line;micStatus();
   function finish(failed){
     if(utterance!==line)return;
@@ -1334,6 +1325,44 @@ function respond(text,preview=false){
   line.onerror=()=>finish(true);
   speechTimer=setTimeout(()=>finish(true),6500);
   try{synth.speak(line)}catch{finish(true)}
+}
+function announceStartup(){
+  if(!replies)return;
+  // Some engines reject autoplay, others silently leave the line queued.
+  // Retry only an unstarted greeting, without disabling normal voice replies.
+  const listeners=new AbortController();
+  const options={signal:listeners.signal,capture:true};
+  let pending=null,timer;
+  function done(){
+    clearTimeout(timer);
+    listeners.abort();
+  }
+  function play(gesture){
+    if(document.hidden)return;
+    if(!replies||micOn||modal||utterance&&utterance!==pending)return done();
+    if(gesture)done();
+    if(pending&&utterance===pending)cancelReply();
+    const line=voiceLine(greeting);
+    pending=utterance=line;
+    line.onstart=()=>{if(utterance===line)done()};
+    line.onend=line.onerror=()=>{
+      if(utterance===line){clearTimeout(speechTimer);utterance=null}
+    };
+    speechTimer=setTimeout(()=>{if(utterance===line)cancelReply()},9000);
+    try{synth.speak(line)}catch{cancelReply()}
+  }
+  const activate=()=>play(true);
+  window.addEventListener('pointerup',activate,options);
+  window.addEventListener('keydown',activate,options);
+  function ready(){
+    if(!document.hidden&&!pending)play(false);
+  }
+  document.addEventListener('visibilitychange',ready,options);
+  if(voices.length)ready();
+  else{
+    synth.addEventListener?.('voiceschanged',ready,options);
+    timer=setTimeout(ready,500);
+  }
 }
 function issue(text,spoken=false){
   // Only correct a leading "call" in a complete spoken placement order.
@@ -1545,6 +1574,7 @@ function frame(now){
 }
 window.addEventListener('resize',resize);
 resize();update();requestAnimationFrame(frame);
+announceStartup();
 </script>
 </body>
 </html>

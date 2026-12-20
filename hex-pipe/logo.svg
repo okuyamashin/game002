@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 294 50" role="img" aria-labelledby="title">
+  <title id="title">HEX COMMAND — Voice Controlled Tower Defense</title>
+  <defs>
+    <linearGradient id="mint" x2="0" y2="1">
+      <stop stop-color="#a2ffed"/><stop offset=".52" stop-color="#58ffcf"/><stop offset="1" stop-color="#20d7b2"/>
+    </linearGradient>
+  </defs>
+  <!-- Hexagonal insignia with a command chevron spanning the H. -->
+  <path fill="#0c3445" stroke="url(#mint)" stroke-width="2.8" d="M23 2 43 13.5v23L23 48 3 36.5v-23Z"/>
+  <path fill="url(#mint)" d="M10 17 16 13.5V22l7-4 7 4v-8.5l6 3.5v16l-6 3.5V29l-7-4-7 4v7.5L10 33Z"/>
+  <path fill="#efffff" d="m18 13 5-3 5 3v4.5l-5-3-5 3Z"/>
+  <g transform="translate(56 4) skewX(-8) scale(.95 1)" fill-rule="evenodd">
+    <g fill="#f1faff">
+      <path d="M0 0h6v9h8V0h6v24h-6v-9H6v9H0Z"/>
+      <path d="M23 0h19v5H29v4h11v5H29v5h13v5H23Z"/>
+      <path d="M44 0h7l5 7 5-7h7l-8.5 12L68 24h-7l-5-7-5 7h-7l8.5-12Z"/>
+    </g>
+    <g fill="url(#mint)">
+      <path d="M79 0h15v5.5H82L80.5 7v10l1.5 1.5h12V24H79l-5-5V5Z"/>
+      <path d="M101 0h11l5 5v14l-5 5h-11l-5-5V5Zm2.5 5.5L102 7v10l1.5 1.5h6L111 17V7l-1.5-1.5Z"/>
+      <path id="m" d="M120 24V0h6l6.5 10L139 0h6v24h-6V10.5L132.5 20 126 10.5V24Z"/>
+      <use href="#m" x="28"/>
+      <path d="m175 24 8-24h9l8 24h-6.5l-1.5-5h-9l-1.5 5Zm9.5-10h6l-3-9Z"/>
+      <path d="M202 24V0h6l9 13V0h6v24h-6l-9-13v13Z"/>
+      <path d="M226 0h15l6 6v12l-6 6h-15Zm6 5.5v13h6.5L241 16V8l-2.5-2.5Z"/>
+    </g>
+  </g>
+  <text x="53" y="45" font-family="Arial, sans-serif" font-size="10.2" font-weight="700" letter-spacing="1.65" textLength="237" lengthAdjust="spacingAndGlyphs" fill="#b1c9e8">VOICE CONTROLLED TOWER DEFENSE</text>
+</svg>
