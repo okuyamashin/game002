@@ -96,7 +96,9 @@ function createBoard3D(canvas,input){
           .12+.78*f+.38*band+.32*stripe);
       }`
   });
-  const crystal=new T.MeshPhongMaterial({transparent:true,opacity:.6,depthWrite:false,flatShading:true,shininess:40,specular:0x2f5a8c});
+  const crystal=new T.MeshPhongMaterial({transparent:true,opacity:.3,depthWrite:false,flatShading:true,shininess:40,specular:0x2f5a8c});
+  // The inner core is see-through too, so units and blasts inside a station stay visible.
+  const core=new T.MeshPhongMaterial({transparent:true,opacity:.4,depthWrite:false,flatShading:true,shininess:40,specular:0x2f5a8c});
   const pools=new Map(),matrix=new T.Matrix4(),paint=new T.Color(),identity=new T.Quaternion();
   let layer=scene,building=true;
   function part(k,c,p,scale,q=identity,mat=metal){
@@ -135,7 +137,7 @@ function createBoard3D(canvas,input){
     const q=identity;
     const accent=[0x59caff,0x45f6ec,0x64acff,0x939aff,0x40dcff][i];
     part('gem',[0x14559a,0x087f97,0x244aaa,0x4539a7,0x0e658f][i],p,V(61,61,61),q,crystal);
-    part('gem',0x102f65,p,V(44,44,44),q);
+    part('gem',0x123a78,p,V(44,44,44),q,core);
     const vertex=j=>V().fromBufferAttribute(edgeData,j).multiplyScalar(61).applyQuaternion(q).add(p);
     const corners=new Map();
     for(let j=0;j<edgeData.count;j+=2){
