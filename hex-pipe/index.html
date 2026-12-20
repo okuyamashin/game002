@@ -528,7 +528,7 @@ function cacheBoard(scale){
 const types=[
   {name:'ガン',desc:'先頭の敵1体に弾を連射',price:50,range:144,damage:8,delay:.34,color:'#56ffcf',shade:'#119d98'},
   {name:'キャノン',desc:'ミサイルで着弾地点の周囲を攻撃',price:75,range:164,damage:30,delay:1.55,color:'#ffb355',shade:'#db5426'},
-  {name:'レーザー',desc:'射線上の敵を貫通し、移動速度を半減',price:60,range:133,damage:10,delay:.72,color:'#cc95ff',shade:'#7c4cde'}
+  {name:'レーザー',desc:'射程内の敵を狙い、盤面の端まで貫通。移動速度を半減',price:60,range:133,damage:8,delay:.72,color:'#cc95ff',shade:'#7c4cde'}
 ];
 const damageScale=[1,1.75,2.8],maxLevel=damageScale.length;
 const trim=[null,'#86aac8','#cceaff','#ffda73'];
@@ -966,18 +966,21 @@ function finishShot(f){
   }else effect('spark',x,y,f.color,.12,{level:f.level});
   for(const {enemy,amount,lethal} of f.hits)impact(enemy,amount,lethal);
 }
-function laser(s,target,r,damage){
+// The tower only locks on within its range, but the beam runs on past the target
+// to the edge of the board and hits everything on the line.
+function laser(s,target,damage){
   const dx=target.x-s.x,dy=target.y-s.y,len=Math.hypot(dx,dy);
   const ux=dx/len,uy=dy/len,contacts=[];
+  const reach=Math.min(ux>0?(W+edge-s.x)/ux:ux<0?(-edge-s.x)/ux:Infinity,uy>0?(H+edge-s.y)/uy:uy<0?(-edge-s.y)/uy:Infinity);
   for(const e of enemies){
     const x=e.x-s.x,y=e.y-s.y,along=x*ux+y*uy;
-    if(e.hp<=0||along<0||x*x+y*y>r*r)continue;
+    if(e.hp<=0||along<0)continue;
     if(Math.abs(x*uy-y*ux)>enemyRadius(e)+2)continue;
     contacts.push([s.x+ux*along,s.y+uy*along]);
     e.slow=Math.max(e.slow,2.4+s.tower.level*.35);
     hit(e,damage);
   }
-  effect('laser',s.x,s.y,types[2].color,.23,{level:s.tower.level,tx:s.x+ux*r,ty:s.y+uy*r,contacts,target});
+  effect('laser',s.x,s.y,types[2].color,.23,{level:s.tower.level,tx:s.x+ux*reach,ty:s.y+uy*reach,contacts,target});
   beep(960,.19,'triangle',240,.054);
 }
 function fire(s,dt){
@@ -993,7 +996,7 @@ function fire(s,dt){
   t.aimPoint={x:target.x,y:target.y};
   t.cooldown=k.delay;
   const damage=round(k.damage*damageScale[t.level-1]);
-  if(t.id===2)return laser(s,target,r,damage);
+  if(t.id===2)return laser(s,target,damage);
   const missile=t.id===1,d=Math.hypot(dx,dy);
   const duration=missile ? .19+d/930 : .075+d/1800;
   const shot=effect(missile?'missile':'bullet',s.x,s.y,k.color,duration,{level:t.level,target,hits:[]});

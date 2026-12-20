@@ -860,9 +860,9 @@ function createBoard3D(canvas,input){
     if(f.kind==='laser'){
       g.globalAlpha=1-p*p;
       const from=muzzle(f.x,f.y),to=onPath(f.target.d);
-      // Extend the beam to the tower's full range, as in the 2D view.
+      // Extend the beam past the target to the edge of the board, as in the 2D view.
       const near=Math.max(1,Math.hypot(f.target.x-f.x,f.target.y-f.y));
-      const reach=clamp(Math.hypot(f.tx-f.x,f.ty-f.y)/near,1,3);
+      const reach=clamp(Math.hypot(f.tx-f.x,f.ty-f.y)/near,1,60);
       const a=project(from),b=project(from.clone().addScaledVector(delta(from,to),reach));
       const width=(1-.6*p)*clamp(a.scale*1.2,.6,2.4);
       line(g,'#9e56ff55',a.x,a.y,b.x,b.y,16*width*f.level);
