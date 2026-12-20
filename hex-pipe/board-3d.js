@@ -430,13 +430,123 @@ function createBoard3D(canvas,input){
       part('hairline',color,p.clone().addScaledVector(out,-GATE.depth),V(PIPE.r+.6,PIPE.r+.6,PIPE.r*1.4),align(Z,out),light);
     }
   }
+  /* ---------- The sky: a full-sphere panorama for each theme ---------- */
+  // Drawn into an equirectangular canvas: x is longitude all the way round, y is
+  // latitude from straight up (top) to straight down (bottom). Turning the camera
+  // shows every part of it. Points scattered evenly over the sphere use
+  // y=acos(1-2r), so stars do not bunch up at the poles.
+  // The board camera sees only a narrow cone, which would blow the panorama up and
+  // blur it. The sky gets its own wide camera turned the same way: at infinity,
+  // only the direction matters.
+  const SKY_W=4096,SKY_H=2048,skyScene=new T.Scene(),skyCamera=new T.PerspectiveCamera(70,1,.1,10);
+  function skyPainter(id){
+    const c=document.createElement('canvas');c.width=SKY_W;c.height=SKY_H;
+    // Paint in a 2048×1024 frame, scaled up to the canvas for sharper detail.
+    const g=c.getContext('2d'),rng=random(311),W=2048,H=1024;
+    g.scale(SKY_W/W,SKY_H/H);
+    const anywhere=()=>[rng()*W,Math.acos(1-2*rng())/Math.PI*H];
+    // Things near the left or right edge are drawn twice, so the seam closes.
+    const wrap=(x,r,fn)=>{fn(x);if(x<r)fn(x+W);if(x>W-r)fn(x-W)};
+    const latY=lat=>(.5-lat/Math.PI)*H;
+    if(id==='mono'){
+      rect(g,'#f7f7f4',0,0,W,H);
+      for(let i=0;i<=24;i++)line(g,i%6?'#00000012':'#00000022',i*W/24,0,i*W/24,H,1);
+      for(let i=1;i<12;i++)line(g,i===6?'#00000030':'#00000012',0,i*H/12,W,i*H/12,i===6?1.4:1);
+      for(let i=0;i<900;i++){
+        const [x,y]=anywhere(),s=rng()**5,a=1.5+s*3.5;
+        g.globalAlpha=.3+rng()*.45;
+        wrap(x,6,x=>{if(s>.6){line(g,'#222',x,y-a,x,y+a,.8);line(g,'#222',x-a,y,x+a,y,.8)}else disc(g,'#555',x,y,.7)});
+      }
+      g.globalAlpha=1;
+      const px=W*.3,py=H*.32,r=70;
+      disc(g,'#ffffff',px,py,r,'#1b1b1b',1.4);
+      g.save();g.beginPath();g.arc(px,py,r,0,TAU);g.clip();
+      for(let i=-6;i<=6;i++){g.beginPath();g.ellipse(px,py+i/7*r,r*1.1,r*.14,-.3,0,Math.PI);g.strokeStyle='#00000030';g.lineWidth=.8;g.stroke()}
+      g.restore();
+    }else if(id==='forest'){
+      // Canopy overhead with gaps of light, trunks round the horizon, and the floor below.
+      rect(g,grad(g,0,H,'#2a5a26','#1d4220','#0f2614','#163a20','#0c2014'),0,0,W,H);
+      for(let i=0;i<40;i++){const [x,y]=[rng()*W,rng()*H*.4];wrap(x,120,x=>glow(g,x,y,40+rng()*80,'#fff3b03a'))}
+      for(let i=0;i<70;i++){const x=rng()*W,y=rng()*H*.42;wrap(x,120,x=>canopy(g,x,y,40+rng()*50,rng))}
+      for(let i=0;i<46;i++){
+        const x=rng()*W,wd=8+rng()*26,top=H*(.25+rng()*.12),bottom=H*(.62+rng()*.08);
+        wrap(x,40,x=>{
+          rect(g,grad(g,top,bottom-top,'#1a120a00','#2a1c10','#3a2818','#1a120a00'),x-wd/2,top,wd,bottom-top);
+          line(g,'#ffffff10',x-wd*.25,top,x-wd*.25,bottom,1);
+        });
+      }
+      for(let i=0;i<60;i++){const x=rng()*W,y=H*(.58+rng()*.42);wrap(x,100,x=>glow(g,x,y,30+rng()*70,i%3?'#2f6a2a30':'#ffe9a018'))}
+      const fallen=['#3f7a2e','#5d9a36','#8a9a2e','#a86a28','#2e5a26','#c08a2e'];
+      for(let i=0;i<1800;i++){
+        const x=rng()*W,y=H*(.55+rng()*.45);
+        g.globalAlpha=.35+rng()*.45;
+        wrap(x,10,x=>leaf(g,x,y,3+rng()*6,rng()*TAU,fallen[Math.floor(rng()*fallen.length)]));
+      }
+      g.globalAlpha=1;
+      for(let i=0;i<160;i++){const x=rng()*W,y=H*(.3+rng()*.4);wrap(x,10,x=>{glow(g,x,y,7,'#f6ff9a50');disc(g,'#fbffd0',x,y,1.2)})}
+    }else if(id==='mech'){
+      // A hangar: girders and lamps overhead, panelled walls with pipes and a hazard
+      // band round the horizon, and deck plates underfoot.
+      rect(g,grad(g,0,H,'#0f1114','#1b1e23','#2a2e35','#23272e','#15171b'),0,0,W,H);
+      for(let i=0;i<=32;i++)line(g,'#00000066',i*W/32,0,i*W/32,H*.3,3);
+      for(let j=1;j<5;j++)line(g,'#ffffff0c',0,j*H*.06,W,j*H*.06,2);
+      for(let i=0;i<16;i++){const x=(i+.5)*W/16,y=H*.14;glow(g,x,y,60,'#ffb02030');disc(g,'#ffe08a',x,y,5)}
+      for(let i=0;i<=48;i++){line(g,'#0b0c0e',i*W/48,H*.3,i*W/48,H*.62,2);line(g,'#ffffff10',i*W/48+2,H*.3,i*W/48+2,H*.62,1)}
+      for(const [y,wd,c] of [[.36,10,'#5d646e'],[.4,6,'#7c858f'],[.52,14,'#4a515b']]){
+        line(g,'#0b0c0e',0,H*y,W,H*y,wd+3);line(g,c,0,H*y,W,H*y,wd);line(g,'#ffffff22',0,H*y-wd*.25,W,H*y-wd*.25,1.2);
+      }
+      g.save();g.beginPath();g.rect(0,H*.6,W,18);g.clip();rect(g,'#16191e',0,H*.6,W,18);
+      for(let x=-30;x<W+30;x+=34)poly(g,'#e0a812',[[x,H*.6+18],[x+17,H*.6],[x+34,H*.6],[x+17,H*.6+18]]);
+      g.restore();
+      for(let i=0;i<8;i++){const x=(i+.25)*W/8,y=H*.46;wrap(x,90,x=>gear(g,x,y,30+(i%3)*14,12,i,grad(g,y-40,80,'#6b7380','#2f343b'),'#aab2bd'))}
+      for(let i=0;i<12;i++){const x=(i+.6)*W/12,y=H*.33;glow(g,x,y,20,i%2?'#ff3b3055':'#3cff7a55');disc(g,i%2?'#ff6a5a':'#7aff9a',x,y,3)}
+      for(let i=0;i<=40;i++)line(g,'#0b0c0e',i*W/40,H*.63,i*W/40,H,2);
+      for(let v=.66;v<1;v+=.045)line(g,'#0b0c0e',0,H*v,W,H*v,2);
+      for(let i=0;i<500;i++){const x=rng()*W,y=H*(.64+rng()*.36);line(g,'#ffffff0c',x,y,x+6,y-3,1.4)}
+      for(let i=0;i<14;i++){const x=rng()*W,y=H*(.66+rng()*.3);wrap(x,90,x=>glow(g,x,y,60+rng()*60,'#ffb02018'))}
+    }else{
+      // Deep space: a navy sky with a band of stardust, nebulae and a ringed planet.
+      rect(g,grad(g,0,H,'#0e1937','#0a1228','#080e22','#060c20'),0,0,W,H);
+      for(let i=0;i<14;i++){const [x,y]=anywhere();wrap(x,260,x=>glow(g,x,y,120+rng()*160,['#5345bf26','#3464d326','#b04ac41a'][i%3]))}
+      for(let u=0;u<W;u+=6){
+        const lat=Math.atan(Math.tan(.55)*Math.sin(u/W*TAU)),y=latY(lat);
+        if(rng()<.5)glow(g,u,y+(rng()-.5)*60,30+rng()*70,rng()<.5?'#5345bf1c':'#3464d31c');
+        for(let k=0;k<3;k++)disc(g,'#c8dcff',u+rng()*6,y+(rng()+rng()-1)*70,.5+rng()*.7);
+      }
+      for(let i=0;i<5200;i++){
+        const [x,y]=anywhere(),s=rng()**6;
+        g.globalAlpha=rng()*.7+.25;
+        wrap(x,14,x=>{
+          if(s>.85){glow(g,x,y,11,'#77acff80');line(g,'#b0ccff',x,y-6,x,y+6,.7);line(g,'#b0ccff',x-4,y,x+4,y,.7)}
+          disc(g,s>.7?'#effaff':'#a0c2ff',x,y,.45+s*1.2);
+        });
+      }
+      g.globalAlpha=1;
+      const px=W*.3,py=H*.3,r=80;
+      glow(g,px,py,r*1.8,'#4283ff70');
+      const orb=g.createRadialGradient(px-.27*r,py+.42*r,.12*r,px-.27*r,py+.42*r,r*1.51);
+      for(const [t,c] of [[0,'#080e22'],[.62,'#101938'],[.84,'#172f6c'],[.95,'#3864bb'],[.99,'#78caff'],[1,'#d1ffff']])orb.addColorStop(t,c);
+      disc(g,orb,px,py,r);
+      g.save();g.translate(px,py);g.rotate(-.34);g.scale(1,.24);
+      g.beginPath();g.arc(0,0,r*1.7,0,TAU);g.strokeStyle='#9cc4ff66';g.lineWidth=5;g.stroke();
+      g.restore();
+    }
+    const texture=new T.CanvasTexture(c);
+    texture.mapping=T.EquirectangularReflectionMapping;
+    texture.colorSpace=T.SRGBColorSpace;
+    return texture;
+  }
+  function useSky(){
+    skyScene.background?.dispose();
+    skyScene.background=skyPainter(theme.id);
+  }
   // The fixed board: stations, pipes, pads and gates, in the theme's colours.
   function buildStatic(){
     const S=theme.scene;
     glass.uniforms.base.value.set(...S.glass.base);glass.uniforms.rim.value.set(...S.glass.rim);glass.uniforms.alpha.value=S.glass.alpha;
     film.uniforms.rim.value.set(...S.film.rim);film.uniforms.gain.value=S.film.gain;film.uniforms.alpha.value=S.film.alpha;
     core.opacity=S.station.coreOpacity;
-    usePattern(S.pattern);
+    usePattern(S.pattern);useSky();
     building=true;layer=scene;
     nodes.slice(1,-1).forEach(station);
     pipes();decks();portals();
@@ -1474,6 +1584,9 @@ function createBoard3D(canvas,input){
     layer=scene;
     // Moving parts first, so the glass pipes and crystals blend over them. Fire and smoke last.
     renderer.clear();
+    skyCamera.quaternion.copy(camera.quaternion);
+    skyCamera.aspect=camera.aspect;skyCamera.updateProjectionMatrix();
+    renderer.render(skyScene,skyCamera);
     renderer.render(traffic,camera);
     renderer.render(scene,camera);
     renderer.render(fx,camera);
