@@ -70,7 +70,7 @@ function createBoard3D(canvas,input){
     pipe:facets(new T.CylinderGeometry(1,1,1,6,1,true)),hexdrum:facets(new T.CylinderGeometry(1,1,1,6)),
     drum:new T.CylinderGeometry(1,1,1,16),bolt:new T.CylinderGeometry(1,1,1,6),
     nose:new T.CylinderGeometry(.035,1,1,10),ring:new T.TorusGeometry(1,.045,4,6),
-    rim:new T.TorusGeometry(1,.12,4,6),hoop:new T.TorusGeometry(1,.16,6,24),gem:bipyramid(.62)
+    rim:new T.TorusGeometry(1,.12,4,6),hoop:new T.TorusGeometry(1,.16,6,24),octagon:facets(new T.CylinderGeometry(1,1,1,8)),gem:bipyramid(.62)
   };
   const metal=new T.MeshPhongMaterial({shininess:70,specular:0x8fb4e6,flatShading:true});
   const light=new T.MeshBasicMaterial();
@@ -436,6 +436,19 @@ function createBoard3D(canvas,input){
   // A barrel kicks straight back when it fires and eases forward again.
   const kick=(t,i)=>{const u=(clock-(t.fired3?.[i]??-9))/.16;return u<0||u>=1?0:2.6*(1-u)*(1-u)};
   let frameDt=0;
+  // The gun and the laser stand on the same plinth: a dark recessed foot, a light
+  // upper band with glowing strips, and a chamfered top.
+  function plinth(top){
+    const {armor,navy,glow}=GUN;
+    drum(offset(top,0,1,0),12.2,2,navy);
+    drum(offset(top,0,3.8,0),13,3.6,armor);
+    drum(offset(top,0,6,0),11.4,.8,armor);
+    for(let i=0;i<6;i++){
+      const a=(i+.5)*TAU/6,face=rot(Y,a),n=V(Math.sin(a),0,Math.cos(a));
+      part('box',glow,top.clone().addScaledVector(n,11.32).add(V(0,3.9,0)),V(5.2,.9,.3),face,light);
+      part('box',navy,top.clone().addScaledVector(n,10.9).add(V(0,6.1,0)),V(4,.5,1),face);
+    }
+  }
   // Turn toward the goal angle along the shorter way round.
   const ease=(from,to,k)=>from+(Math.atan2(Math.sin(to-from),Math.cos(to-from)))*k;
   function gun(p,s,t){
@@ -447,15 +460,7 @@ function createBoard3D(canvas,input){
     const k=1-Math.exp(-frameDt*14);
     t.yaw3=t.yaw3===undefined?yawGoal:ease(t.yaw3,yawGoal,k);
     t.pitch3=t.pitch3===undefined?pitchGoal:t.pitch3+(pitchGoal-t.pitch3)*k;
-    // Plinth: a dark recessed foot, a light upper band with glowing strips, a chamfered top.
-    drum(offset(top,0,1,0),12.2,2,navy);
-    drum(offset(top,0,3.8,0),13,3.6,armor);
-    drum(offset(top,0,6,0),11.4,.8,armor);
-    for(let i=0;i<6;i++){
-      const a=(i+.5)*TAU/6,face=rot(Y,a),n=V(Math.sin(a),0,Math.cos(a));
-      part('box',glow,top.clone().addScaledVector(n,11.32).add(V(0,3.9,0)),V(5.2,.9,.3),face,light);
-      part('box',navy,top.clone().addScaledVector(n,10.9).add(V(0,6.1,0)),V(4,.5,1),face);
-    }
+    plinth(top);
     // Turntable, in the yaw frame.
     const yaw=rot(Y,t.yaw3),base=actor(top,yaw);
     part('drum',navy,offset(top,0,8.2,0),V(8.6,3.4,8.6),yaw);
@@ -643,9 +648,66 @@ function createBoard3D(canvas,input){
     }
     t.tips3=[bowl.to(0,0,z(4.8))];
   }
+  /* ---------- Laser, level 1 (design/laser-sheet.png) ---------- */
+  // A tall dark column on the gun's plinth and a turntable with cyan lights. A
+  // purple crystal glows in a window down its front, light rails run up both
+  // sides, and a spine at the back stands above the rest. At the top front, an
+  // octagonal housing holds a faceted purple lens under a hood with a lit strip.
+  // The column turns toward the target and the housing tilts a little to aim.
+  // The crystal and the lens pulse softly, and flare up when a beam is fired.
+  const PRISM={violet:0x9b4dff,bright:0xe2b4ff,head:V(0,27,.4)};
+  const tint=(a,b,u)=>paint.set(a).lerp(new T.Color(b),clamp(u,0,1)).getHex();
+  function laser3D(p,s,t){
+    const top=offset(p,0,1.5,0),{armor,navy,slate,glow}=GUN,{violet,bright,head}=PRISM;
+    const target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
+    const to3=delta(offset(top,0,head.y,0),target);
+    const k=1-Math.exp(-frameDt*10),yawGoal=Math.atan2(to3.x,to3.z);
+    const pitchGoal=clamp(Math.atan2(to3.y,Math.hypot(to3.x,to3.z)),-.32,.32);
+    t.yaw3=t.yaw3===undefined?yawGoal:ease(t.yaw3,yawGoal,k);
+    t.pitch3=t.pitch3===undefined?pitchGoal:t.pitch3+(pitchGoal-t.pitch3)*k;
+    plinth(top);
+    // Turntable with cyan lights and a collar, in the yaw frame.
+    const yaw=rot(Y,t.yaw3),base=actor(top,yaw),{piece}=base,X=V(1,0,0);
+    part('drum',navy,offset(top,0,8.2,0),V(7.6,2.8,7.6),yaw);
+    for(let i=0;i<8;i++){
+      const a=i*TAU/8;
+      piece('box',glow,7.65*Math.sin(a),8.4,7.65*Math.cos(a),2.2,.8,.3,light,rot(Y,a));
+    }
+    piece('drum',slate,0,10.1,0,5.4,1,5.4);
+    // Glow: a slow pulse, and a flare that fades over a third of a second after a shot.
+    const flare=Math.max(0,1-(clock-(t.shotAt??-9))/.35),pulse=.5+.5*Math.sin(clock*3+p.x);
+    const crystal=tint(violet,bright,.25*pulse+flare);
+    // The column, the crystal window down its front, and a step at its foot.
+    piece('box',navy,0,18,0,5.4,16,4.8);
+    piece('box',slate,0,17,2.45,3.6,10.4,.3);
+    piece('gem',crystal,0,17,2.3,1.9,6.8,1.2,light);
+    piece('box',slate,-2.4,11.2,3.2,1.6,1.4,1.8);
+    // Light rails up both sides, and the spine at the back standing above the head.
+    for(const side of [-1,1])piece('box',armor,side*3.05,17.4,.2,.8,14,5);
+    piece('box',armor,1.2,21.6,-2.9,3.2,22,1.6);
+    piece('box',armor,1.2,32.4,-1.8,3.2,1.2,3.6,metal,rot(X,-.25));
+    piece('box',bright,1.2,28,-3.75,.3,5,.25,light);
+    // The lens housing, tilting on its mount at the top of the column.
+    const hq=yaw.clone().multiply(rot(X,-t.pitch3)),lens=actor(base.to(head.x,head.y,head.z),hq);
+    const back=kick(t,0)*.25,axial=rot(X,Math.PI/2);
+    // An octagonal housing and rim around a faceted lens: a violet octagon with a brighter one on its face.
+    const oct=axial.clone().multiply(rot(Y,TAU/16)),lit=.4*pulse+flare;
+    lens.piece('octagon',navy,0,0,2-back,3.5,4,3.5,metal,oct);
+    lens.piece('octagon',slate,0,0,4.2-back,3.9,.9,3.9,metal,oct);
+    lens.piece('octagon',tint(violet,bright,lit*.6),0,0,4.75-back,2.5,.5,2.5,light,oct);
+    lens.piece('octagon',tint(violet,bright,.35+lit),0,0,5.05-back,1.4,.3,1.4,light,oct);
+    // The hood: a light arc over the lens with a lit strip on top.
+    lens.piece('box',armor,0,3.9,3.2,5.4,1,4.4);
+    lens.piece('box',armor,0,3.2,5.6,5.4,1,1.2,metal,rot(X,.7));
+    lens.piece('box',bright,0,4.45,3.4,2.4,.2,.5,light);
+    t.tips3=[lens.to(0,0,5.8-back)];
+  }
   function tower(p,s,t){
     if(t.id===0)return gun(p,s,t);
     if(t.id===1)return cannon(p,s,t);
+    if(t.level===1)return laser3D(p,s,t);
+    // Models without a recorded muzzle shoot from above the pad.
+    delete t.tips3;
     const c=types[t.id].color,l=t.level,trim=l===3?gold:l===2?ice:steel;
     const base=offset(p,0,14,0),target=t.aimPoint?mapPoint(t.aimPoint.x,t.aimPoint.y):nodes[s.code.charCodeAt(0)-64];
     const dir=delta(base,target).normalize();
@@ -941,7 +1003,7 @@ function createBoard3D(canvas,input){
       if(t){
         t.shotAt=clock;
         // Barrels take turns: this one kicks back, and the shot leaves from its tip.
-        if((f.kind==='bullet'||f.kind==='missile')&&t.tips3){
+        if(t.tips3){
           const i=t.turn3=((t.turn3??-1)+1)%t.tips3.length;
           (t.fired3??=[])[i]=clock;
           f.from3=t.tips3[i].clone();
