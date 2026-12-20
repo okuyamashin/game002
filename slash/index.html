@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>WIRE SLASH — 指でなぞって斬る</title>
+<meta name="description" content="Webカメラで人差し指を追いかけ、飛んでくるワイヤーフレームの立体を指でなぞって斬るゲーム。マウスやタッチでも遊べます。">
+<style>
+:root{color-scheme:dark;--bg:#07090c;--ink:#e8edf2;--dim:#8a949e;--acc:#7fe9ff;--line:#26303a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.22;filter:grayscale(.6) contrast(1.1);pointer-events:none}
+#cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#menu{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at center,rgba(7,9,12,.55),rgba(7,9,12,.92))}
+#menu.hide{display:none}
+.panel{max-width:460px;text-align:center}
+.panel h1{font-size:2.4rem;letter-spacing:.18em;margin:0 0 4px;color:var(--acc);font-weight:700}
+.panel .sub{color:var(--dim);margin:0 0 28px}
+.panel button{display:block;width:100%;margin:0 0 12px;padding:14px 18px;font:inherit;font-size:1.05rem;color:var(--ink);background:#0f141a;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.panel button:hover,.panel button:focus-visible{border-color:var(--acc);outline:none}
+.panel button.primary{border-color:var(--acc);color:var(--acc)}
+.panel ul{text-align:left;color:var(--dim);font-size:.9rem;padding-left:1.2em;margin:20px 0 0}
+#msg{min-height:1.6em;color:#ffcf7f;font-size:.92rem;margin:4px 0 0}
+#back{position:fixed;left:12px;bottom:10px;color:var(--dim);font-size:.8rem;text-decoration:none;opacity:.7}
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted></video>
+<canvas id="cv"></canvas>
+
+<div id="menu">
+  <div class="panel">
+    <h1>WIRE SLASH</h1>
+    <p class="sub">指でなぞって、飛んでくる立体を斬る</p>
+    <button id="btnCam" class="primary">カメラで遊ぶ（人差し指で斬る）</button>
+    <button id="btnMouse">マウス・タッチで遊ぶ</button>
+    <p id="msg"></p>
+    <ul>
+      <li>人差し指をすばやく動かすと刃になります。両手も使えます。</li>
+      <li>赤いトゲの玉は斬らないで。斬るとライフが減ります。</li>
+      <li>立体を下に落とすとライフが減ります。ライフは 3。</li>
+      <li>1 回のひと振りで 3 個以上斬るとコンボボーナス。</li>
+      <li>START / RETRY は指を円の上にしばらく置くと押せます。</li>
+      <li>カメラ映像はこの端末の中だけで処理し、どこにも送りません。</li>
+    </ul>
+  </div>
+</div>
+<a id="back" href="../">← game002</a>
+
+<script type="module">
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const video = document.getElementById('cam');
+const menu = document.getElementById('menu');
+const msg = document.getElementById('msg');
+
+let W = 0, H = 0, U = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = cv.width = Math.round(innerWidth * DPR);
+  H = cv.height = Math.round(innerHeight * DPR);
+  U = Math.min(W, H);
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------- shapes ----------
+const PHI = (1 + Math.sqrt(5)) / 2;
+function mk(verts) {
+  verts = verts.map(v => { const l = Math.hypot(...v); return v.map(c => c / l); });
+  let min = Infinity;
+  for (let i = 0; i < verts.length; i++) for (let j = i + 1; j < verts.length; j++)
+    min = Math.min(min, Math.hypot(verts[i][0] - verts[j][0], verts[i][1] - verts[j][1], verts[i][2] - verts[j][2]));
+  const edges = [];
+  for (let i = 0; i < verts.length; i++) for (let j = i + 1; j < verts.length; j++)
+    if (Math.hypot(verts[i][0] - verts[j][0], verts[i][1] - verts[j][1], verts[i][2] - verts[j][2]) < min * 1.01) edges.push([i, j]);
+  return { verts, edges };
+}
+const SHAPES = [
+  { ...mk([[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]]), color: '#ffb347', pts: 1 },
+  { ...mk([[1,1,1],[1,1,-1],[1,-1,1],[1,-1,-1],[-1,1,1],[-1,1,-1],[-1,-1,1],[-1,-1,-1]]), color: '#7fe9ff', pts: 1 },
+  { ...mk([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]), color: '#9dff7a', pts: 1 },
+  { ...mk([[0,1,PHI],[0,-1,PHI],[0,1,-PHI],[0,-1,-PHI],[1,PHI,0],[-1,PHI,0],[1,-PHI,0],[-1,-PHI,0],[PHI,0,1],[-PHI,0,1],[PHI,0,-1],[-PHI,0,-1]]), color: '#d79bff', pts: 2 },
+];
+
+function project(v, a, b, r) {
+  const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+  const x1 = v[0] * ca + v[2] * sa, z1 = -v[0] * sa + v[2] * ca;
+  const y2 = v[1] * cb - z1 * sb, z2 = v[1] * sb + z1 * cb;
+  return [x1 * r, y2 * r, z2];
+}
+function drawWire(shape, a, b, r, color, alpha) {
+  const p = shape.verts.map(v => project(v, a, b, r));
+  ctx.lineCap = 'round';
+  for (const pass of [0, 1]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = (pass ? 1.6 : 6) * DPR;
+    for (const [i, j] of shape.edges) {
+      const z = (p[i][2] + p[j][2]) / 2;
+      ctx.globalAlpha = alpha * (pass ? (0.55 + 0.45 * (z + 1) / 2) : 0.13);
+      ctx.beginPath(); ctx.moveTo(p[i][0], p[i][1]); ctx.lineTo(p[j][0], p[j][1]); ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+function drawMine(m, t) {
+  const r = m.r, n = 10, pulse = 1 + 0.08 * Math.sin(t * 10);
+  ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(m.a);
+  ctx.beginPath();
+  for (let i = 0; i <= n * 2; i++) {
+    const ang = i / (n * 2) * Math.PI * 2, rr = (i % 2 ? 0.62 : 1.0) * r * pulse;
+    ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+  }
+  ctx.fillStyle = 'rgba(255,40,60,.18)'; ctx.fill();
+  ctx.strokeStyle = '#ff3b4f'; ctx.lineWidth = 2 * DPR; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(255,80,90,${0.6 + 0.4 * Math.sin(t * 10)})`; ctx.fill();
+  ctx.restore();
+}
+
+// ---------- audio ----------
+let AC = null;
+function audio() { if (!AC) { try { AC = new AudioContext(); } catch (e) {} } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+let noiseBuf = null;
+function noise() {
+  if (!noiseBuf) { noiseBuf = AC.createBuffer(1, AC.sampleRate * 0.6, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const s = AC.createBufferSource(); s.buffer = noiseBuf; return s;
+}
+function sfxSlice(n) {
+  if (!AC) return; const t = AC.currentTime;
+  const s = noise(), f = AC.createBiquadFilter(), g = AC.createGain();
+  f.type = 'bandpass'; f.Q.value = 2; f.frequency.setValueAtTime(5000, t); f.frequency.exponentialRampToValueAtTime(900, t + 0.14);
+  g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+  s.connect(f).connect(g).connect(AC.destination); s.start(t); s.stop(t + 0.2);
+  const o = AC.createOscillator(), g2 = AC.createGain();
+  o.type = 'triangle'; o.frequency.value = 660 * Math.pow(2, Math.min(n - 1, 12) / 12);
+  g2.gain.setValueAtTime(0.12, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+  o.connect(g2).connect(AC.destination); o.start(t); o.stop(t + 0.3);
+}
+function sfxBoom() {
+  if (!AC) return; const t = AC.currentTime;
+  const s = noise(), f = AC.createBiquadFilter(), g = AC.createGain();
+  f.type = 'lowpass'; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(80, t + 0.5);
+  g.gain.setValueAtTime(0.8, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+  s.connect(f).connect(g).connect(AC.destination); s.start(t); s.stop(t + 0.6);
+}
+function sfxMiss() {
+  if (!AC) return; const t = AC.currentTime;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.3);
+  g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t + 0.4);
+}
+function sfxTick() {
+  if (!AC) return; const t = AC.currentTime;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = 'square'; o.frequency.value = 1200;
+  g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t + 0.06);
+}
+
+// ---------- blades (fingertips / pointer) ----------
+// A blade is a stream of points. It cuts while it moves faster than SLASH_SPEED.
+const SLASH_SPEED = 1.6;     // screen-min-sizes per second
+const TRAIL_MS = 170;
+const blades = new Map();
+const BLADE_COLORS = { Left: '#7fe9ff', Right: '#ff7ae0', pointer: '#ffffff' };
+function blade(id) {
+  let b = blades.get(id);
+  if (!b) { b = { id, pts: [], cuts: 0, lastFast: 0, color: BLADE_COLORS[id] || '#fff' }; blades.set(id, b); }
+  return b;
+}
+function feed(id, x, y, t) {
+  const b = blade(id);
+  const prev = b.pts[b.pts.length - 1];
+  b.pts.push({ x, y, t, fast: false });
+  if (prev && t - prev.t < 150) {
+    const d = Math.hypot(x - prev.x, y - prev.y), dt = Math.max(t - prev.t, 1) / 1000;
+    if (d / dt / U > SLASH_SPEED) {
+      b.pts[b.pts.length - 1].fast = true;
+      b.lastFast = t;
+      if (state === 'play') slashSegment(b, prev.x, prev.y, x, y);
+    }
+  }
+}
+function updateBlades(now) {
+  for (const b of blades.values()) {
+    while (b.pts.length && now - b.pts[0].t > TRAIL_MS) b.pts.shift();
+    if (b.cuts && now - b.lastFast > 160) { endStroke(b); }
+  }
+}
+function lastPoint(b, now) {
+  const p = b.pts[b.pts.length - 1];
+  return p && now - p.t < 250 ? p : (b.hold && now - b.hold.t < 250 ? b.hold : null);
+}
+
+// ---------- game state ----------
+let state = 'title';        // title | play | over
+let objs = [], halves = [], sparks = [], popups = [];
+let score = 0, lives = 3, best = +(localStorage.getItem('wireSlashBest') || 0);
+let elapsed = 0, spawnT = 0, queue = [], shake = 0, flash = 0, newBest = false;
+let inputMode = null;       // camera | pointer
+
+function startGame() {
+  audio();
+  state = 'play'; objs = []; halves = []; popups = []; queue = [];
+  score = 0; lives = 3; elapsed = 0; spawnT = 0.8; newBest = false;
+  for (const b of blades.values()) b.cuts = 0;
+}
+function gameOver() {
+  state = 'over'; queue = [];
+  if (score > best) { best = score; newBest = true; localStorage.setItem('wireSlashBest', best); }
+  overAt = performance.now();
+}
+let overAt = 0;
+
+const G = () => 1.15 * U;   // gravity, px/s^2
+function launch(mine) {
+  const r = U * (mine ? 0.05 : 0.055 + Math.random() * 0.025);
+  const x = W * (0.15 + Math.random() * 0.7);
+  const apex = H * (0.12 + Math.random() * 0.3);
+  const vy = -Math.sqrt(2 * G() * (H + r - apex));
+  const flight = -2 * vy / G();
+  const tx = W * (0.25 + Math.random() * 0.5);
+  const vx = (tx - x) / flight * 1.2;
+  const shape = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+  objs.push({ x, y: H + r, vx, vy, r, mine, shape, a: Math.random() * 6, b: Math.random() * 6,
+    va: (Math.random() - 0.5) * 4, vb: (Math.random() - 0.5) * 4, born: performance.now() });
+}
+function spawnWave() {
+  const lvl = elapsed;
+  const n = 1 + Math.floor(Math.random() * Math.min(4, 1 + lvl / 18));
+  for (let i = 0; i < n; i++) {
+    const mine = lvl > 12 && Math.random() < Math.min(0.22, 0.08 + lvl / 400);
+    queue.push({ at: elapsed + i * (0.12 + Math.random() * 0.2), mine });
+  }
+  // keep at least one thing to cut
+  if (queue.every(q => q.mine)) queue[0].mine = false;
+}
+
+function segCircle(x1, y1, x2, y2, cx, cy, r) {
+  const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy || 1;
+  let t = ((cx - x1) * dx + (cy - y1) * dy) / l2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(x1 + dx * t - cx, y1 + dy * t - cy) < r;
+}
+function slashSegment(b, x1, y1, x2, y2) {
+  const ang = Math.atan2(y2 - y1, x2 - x1);
+  for (let i = objs.length - 1; i >= 0; i--) {
+    const o = objs[i];
+    if (!segCircle(x1, y1, x2, y2, o.x, o.y, o.r * 0.95)) continue;
+    objs.splice(i, 1);
+    if (o.mine) { explode(o); continue; }
+    b.cuts++;
+    score += o.shape.pts;
+    sfxSlice(b.cuts);
+    // two halves fly apart across the cut
+    const nx = -Math.sin(ang), ny = Math.cos(ang), push = U * 0.35;
+    for (const side of [1, -1]) {
+      halves.push({ shape: o.shape, a: o.a, b: o.b, r: o.r, x: o.x, y: o.y, cut: ang, side,
+        vx: o.vx * 0.6 + nx * push * side, vy: Math.min(o.vy, 0) * 0.4 + ny * push * side,
+        spin: 0, vspin: side * (1.5 + Math.random() * 2), life: 1 });
+    }
+    for (let k = 0; k < 14; k++) {
+      const s = (Math.random() - 0.5) * 2, sp = U * (0.3 + Math.random() * 0.8);
+      sparks.push({ x: o.x, y: o.y, vx: Math.cos(ang) * sp * (0.5 + Math.random()) + s * U * 0.2,
+        vy: Math.sin(ang) * sp * (0.5 + Math.random()) + (Math.random() - 0.5) * U * 0.4, life: 1, color: o.shape.color });
+    }
+    popups.push({ x: o.x, y: o.y, text: '+' + o.shape.pts, life: 1, color: o.shape.color, size: 0.035 });
+  }
+}
+function endStroke(b) {
+  if (b.cuts >= 3) {
+    score += b.cuts;
+    const p = b.pts[b.pts.length - 1] || { x: W / 2, y: H / 2 };
+    popups.push({ x: p.x, y: p.y - U * 0.06, text: `${b.cuts} COMBO +${b.cuts}`, life: 1.4, color: '#fff7a8', size: 0.055 });
+  }
+  b.cuts = 0;
+}
+function explode(o) {
+  sfxBoom(); shake = 1; flash = 1;
+  for (let k = 0; k < 40; k++) {
+    const a = Math.random() * Math.PI * 2, sp = U * (0.2 + Math.random() * 1.2);
+    sparks.push({ x: o.x, y: o.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, color: k % 3 ? '#ff3b4f' : '#ffd27a' });
+  }
+  popups.push({ x: o.x, y: o.y, text: 'BOOM -1', life: 1.2, color: '#ff5a6a', size: 0.05 });
+  loseLife();
+}
+function loseLife() {
+  if (state !== 'play') return;
+  lives--;
+  if (lives <= 0) gameOver();
+}
+
+// ---------- in-canvas hover buttons (finger can press them) ----------
+const HOLD_S = 0.8;
+let hoverBtn = null;
+function currentButton() {
+  if (state === 'title' && inputMode) return { x: W / 2, y: H * 0.58, r: U * 0.11, label: 'START', go: startGame };
+  if (state === 'over' && performance.now() - overAt > 900) return { x: W / 2, y: H * 0.66, r: U * 0.1, label: 'RETRY', go: startGame };
+  return null;
+}
+function updateButton(dt, now) {
+  const btn = currentButton();
+  if (!btn) { hoverBtn = null; return; }
+  if (!hoverBtn || hoverBtn.label !== btn.label) hoverBtn = { ...btn, p: 0, tick: 0 };
+  Object.assign(hoverBtn, { x: btn.x, y: btn.y, r: btn.r });
+  let over = false;
+  for (const b of blades.values()) {
+    const p = lastPoint(b, now);
+    if (p && Math.hypot(p.x - btn.x, p.y - btn.y) < btn.r) over = true;
+  }
+  if (over) {
+    hoverBtn.p += dt / HOLD_S;
+    const step = Math.floor(hoverBtn.p * 4);
+    if (step > hoverBtn.tick) { hoverBtn.tick = step; sfxTick(); }
+    if (hoverBtn.p >= 1) { hoverBtn = null; btn.go(); }
+  } else {
+    hoverBtn.p = Math.max(0, hoverBtn.p - dt * 2); hoverBtn.tick = Math.floor(hoverBtn.p * 4);
+  }
+}
+
+// ---------- pointer input ----------
+cv.addEventListener('pointermove', e => {
+  const now = performance.now();
+  let evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  if (!evs.length) evs = [e];
+  for (const ev of evs) feed('pointer', ev.clientX * DPR, ev.clientY * DPR, now);
+});
+cv.addEventListener('pointerdown', e => {
+  audio();
+  const x = e.clientX * DPR, y = e.clientY * DPR;
+  const btn = currentButton();
+  if (btn && Math.hypot(x - btn.x, y - btn.y) < btn.r) { hoverBtn = null; btn.go(); return; }
+  blade('pointer').pts = [{ x, y, t: performance.now() }];
+});
+addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && currentButton()) currentButton().go(); });
+
+// ---------- camera + hand tracking (MediaPipe Hands, runs locally) ----------
+let landmarker = null, lastVideoTime = -1, hands = [];
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+async function startCamera() {
+  audio();
+  msg.textContent = 'カメラを起動しています…';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+  } catch (e) {
+    msg.textContent = 'カメラを使えませんでした（' + (e.name || e.message) + '）。マウス・タッチで遊べます。';
+    return;
+  }
+  msg.textContent = '手の認識モデルを読み込んでいます…';
+  try {
+    const { HandLandmarker, FilesetResolver } = await import(MP + '/vision_bundle.mjs');
+    const fs = await FilesetResolver.forVisionTasks(MP + '/wasm');
+    const opts = { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 2,
+      minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5 };
+    try { landmarker = await HandLandmarker.createFromOptions(fs, opts); }
+    catch (e) { opts.baseOptions.delegate = 'CPU'; landmarker = await HandLandmarker.createFromOptions(fs, opts); }
+  } catch (e) {
+    msg.textContent = '認識モデルを読み込めませんでした。ネット接続を確認してください。';
+    console.error(e);
+    return;
+  }
+  inputMode = 'camera';
+  menu.classList.add('hide');
+  msg.textContent = '';
+}
+// video pixel → screen pixel (object-fit: cover, mirrored)
+function toScreen(nx, ny) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const s = Math.max(W / vw, H / vh), ox = (W - vw * s) / 2, oy = (H - vh * s) / 2;
+  return [W - (nx * vw * s + ox), ny * vh * s + oy];
+}
+const smooth = {};
+function trackHands(now) {
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  const res = landmarker.detectForVideo(video, now);
+  hands = [];
+  const seen = new Set();
+  (res.landmarks || []).forEach((lm, i) => {
+    // MediaPipe labels handedness for a mirrored image; the mirrored view makes it match the player's own hand.
+    let id = res.handedness?.[i]?.[0]?.categoryName || ('h' + i);
+    if (seen.has(id)) id += i;
+    seen.add(id);
+    const pts = lm.map(p => toScreen(p.x, p.y));
+    hands.push({ id, pts });
+    const [x, y] = pts[8];
+    // light smoothing: keeps speed for slashes, removes jitter when still
+    const s = smooth[id];
+    const k = s && Math.hypot(x - s[0], y - s[1]) < U * 0.01 ? 0.45 : 1;
+    const sx = s ? s[0] + (x - s[0]) * k : x, sy = s ? s[1] + (y - s[1]) * k : y;
+    smooth[id] = [sx, sy];
+    feed(id, sx, sy, now);
+    blade(id).hold = { x: sx, y: sy, t: now };
+  });
+}
+
+document.getElementById('btnCam').onclick = startCamera;
+document.getElementById('btnMouse').onclick = () => { audio(); inputMode = 'pointer'; menu.classList.add('hide'); };
+
+// ---------- loop ----------
+let lastT = performance.now();
+function frame(now) {
+  const dt = Math.min((now - lastT) / 1000, 0.05); lastT = now;
+  trackHands(now);
+  updateBlades(now);
+  updateButton(dt, now);
+
+  if (state === 'play') {
+    elapsed += dt;
+    spawnT -= dt;
+    if (spawnT <= 0) { spawnWave(); spawnT = Math.max(0.75, 2.0 - elapsed * 0.018); }
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].at <= elapsed) { launch(queue[i].mine); queue.splice(i, 1); }
+  }
+  const g = G();
+  for (let i = objs.length - 1; i >= 0; i--) {
+    const o = objs[i];
+    o.vy += g * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.a += o.va * dt; o.b += o.vb * dt;
+    if (o.vy > 0 && o.y > H + o.r * 1.5) {
+      objs.splice(i, 1);
+      if (!o.mine && state === 'play') {
+        sfxMiss();
+        popups.push({ x: Math.max(U * 0.08, Math.min(W - U * 0.08, o.x)), y: H - U * 0.06, text: 'MISS', life: 1, color: '#ff5a6a', size: 0.04 });
+        loseLife();
+      }
+    }
+  }
+  for (let i = halves.length - 1; i >= 0; i--) {
+    const h = halves[i];
+    h.vy += g * dt; h.x += h.vx * dt; h.y += h.vy * dt; h.spin += h.vspin * dt; h.life -= dt * 0.8;
+    if (h.life <= 0 || h.y > H + h.r * 3) halves.splice(i, 1);
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.vy += g * 0.5 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= 0.96; s.vy *= 0.96; s.life -= dt * 1.8;
+    if (s.life <= 0) sparks.splice(i, 1);
+  }
+  for (let i = popups.length - 1; i >= 0; i--) { const p = popups[i]; p.y -= U * 0.08 * dt; p.life -= dt; if (p.life <= 0) popups.splice(i, 1); }
+  shake = Math.max(0, shake - dt * 3); flash = Math.max(0, flash - dt * 3);
+
+  draw(now);
+  requestAnimationFrame(frame);
+}
+
+function text(str, x, y, size, color, align = 'center', alpha = 1) {
+  ctx.globalAlpha = alpha;
+  ctx.font = `700 ${Math.round(size)}px system-ui,"Hiragino Sans",sans-serif`;
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.fillStyle = color; ctx.fillText(str, x, y);
+  ctx.globalAlpha = 1;
+}
+
+function draw(now) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * U * 0.03 * shake, (Math.random() - 0.5) * U * 0.03 * shake);
+
+  // hand skeletons, faint
+  ctx.lineWidth = 1.5 * DPR; ctx.strokeStyle = 'rgba(200,220,240,.25)';
+  for (const h of hands) {
+    ctx.beginPath();
+    for (const [a, b] of BONES) { ctx.moveTo(...h.pts[a]); ctx.lineTo(...h.pts[b]); }
+    ctx.stroke();
+  }
+
+  ctx.globalCompositeOperation = 'lighter';
+  for (const o of objs) {
+    if (o.mine) { o.a += 0; drawMine(o, now / 1000); continue; }
+    ctx.save(); ctx.translate(o.x, o.y); drawWire(o.shape, o.a, o.b, o.r, o.shape.color, 1); ctx.restore();
+  }
+  for (const h of halves) {
+    ctx.save();
+    ctx.translate(h.x, h.y); ctx.rotate(h.cut + h.spin);
+    ctx.beginPath(); ctx.rect(-h.r * 2, h.side > 0 ? 0 : -h.r * 2, h.r * 4, h.r * 2); ctx.clip();
+    ctx.rotate(-h.cut);
+    drawWire(h.shape, h.a, h.b, h.r, h.shape.color, Math.max(0, h.life));
+    ctx.rotate(h.cut);
+    ctx.globalAlpha = Math.max(0, h.life) * 0.9; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * DPR;
+    ctx.beginPath(); ctx.moveTo(-h.r, 0); ctx.lineTo(h.r, 0); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+  for (const s of sparks) {
+    ctx.globalAlpha = s.life; ctx.fillStyle = s.color;
+    ctx.fillRect(s.x - DPR * 1.5, s.y - DPR * 1.5, DPR * 3, DPR * 3);
+  }
+  ctx.globalAlpha = 1;
+
+  // blades
+  for (const b of blades.values()) {
+    const pts = b.pts;
+    for (let i = 1; i < pts.length; i++) {
+      const p0 = pts[i - 1], p1 = pts[i];
+      if (p1.t - p0.t > 150) continue;
+      const age = (now - p1.t) / TRAIL_MS, k = Math.max(0, 1 - age);
+      ctx.strokeStyle = b.color;
+      ctx.globalAlpha = k * (p1.fast ? 0.95 : 0.25);
+      ctx.lineWidth = (p1.fast ? 7 : 2) * k * DPR + DPR;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+    }
+    const p = lastPoint(b, now);
+    if (p && b.id !== 'pointer') {
+      ctx.globalAlpha = 0.9; ctx.fillStyle = b.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 5 * DPR, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+
+  for (const p of popups) text(p.text, p.x, p.y, U * p.size, p.color, 'center', Math.min(1, p.life * 2));
+
+  if (flash > 0) { ctx.fillStyle = `rgba(255,60,70,${flash * 0.25})`; ctx.fillRect(-W, -H, W * 3, H * 3); }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+  // HUD
+  const pad = U * 0.04;
+  if (state !== 'title') {
+    text(String(score), pad, pad + U * 0.03, U * 0.07, '#e8edf2', 'left');
+    text('BEST ' + best, pad, pad + U * 0.09, U * 0.028, '#8a949e', 'left');
+    for (let i = 0; i < 3; i++) {
+      const cx = W - pad - U * 0.03 - i * U * 0.07, cy = pad + U * 0.03, r = U * 0.026;
+      ctx.beginPath();
+      for (let k = 0; k <= 6; k++) { const a = k / 6 * Math.PI * 2 + Math.PI / 6; ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+      ctx.lineWidth = 2 * DPR; ctx.strokeStyle = i < lives ? '#7fe9ff' : 'rgba(255,90,106,.5)'; ctx.stroke();
+      if (i < lives) { ctx.fillStyle = 'rgba(127,233,255,.2)'; ctx.fill(); }
+    }
+  }
+  if (state === 'title' && inputMode) {
+    text('WIRE SLASH', W / 2, H * 0.3, U * 0.1, '#7fe9ff');
+    text(inputMode === 'camera' ? '人差し指を START の円の上に置いてください' : 'START をクリック・タップ', W / 2, H * 0.4, U * 0.032, '#8a949e');
+    if (inputMode === 'camera' && !hands.length) text('手が映っていません。カメラから少し離れてみてください', W / 2, H * 0.78, U * 0.03, '#ffcf7f');
+  }
+  if (state === 'over') {
+    text('GAME OVER', W / 2, H * 0.32, U * 0.1, '#ff5a6a');
+    text('SCORE ' + score, W / 2, H * 0.44, U * 0.06, '#e8edf2');
+    if (newBest) text('NEW BEST!', W / 2, H * 0.51, U * 0.04, '#fff7a8');
+  }
+  const btn = hoverBtn || currentButton();
+  if (btn && currentButton()) {
+    const p = hoverBtn ? hoverBtn.p : 0;
+    ctx.beginPath(); ctx.arc(btn.x, btn.y, btn.r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(127,233,255,.08)'; ctx.fill();
+    ctx.lineWidth = 2 * DPR; ctx.strokeStyle = 'rgba(127,233,255,.5)'; ctx.stroke();
+    if (p > 0) {
+      ctx.beginPath(); ctx.arc(btn.x, btn.y, btn.r, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2);
+      ctx.lineWidth = 6 * DPR; ctx.strokeStyle = '#7fe9ff'; ctx.stroke();
+    }
+    text(btn.label, btn.x, btn.y, U * 0.045, '#7fe9ff');
+  }
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
