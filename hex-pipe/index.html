@@ -37,6 +37,14 @@ button:hover{filter:brightness(1.23)}
 button:active{transform:translateY(2px)}
 #field{position:relative;flex:1;min-height:0;display:grid;place-items:center}
 #board{position:absolute;pointer-events:auto;touch-action:manipulation}
+#depth{position:absolute;inset:0;width:100%;height:100%}
+#viewMode{width:2.8em;color:#a6d9ff}
+#viewMode[aria-pressed=true]{background:#163858;border-color:#72d7ff;color:#b9f5ff}
+#camera{position:absolute;right:2vw;top:.65em;display:flex;gap:.28em;align-items:center;font-size:clamp(12px,1vw,16px)}
+#camera button{height:2.45em;width:2.45em;background:#0a1831df;color:#d6e8ff;border:1px solid #425b85;border-radius:6px}
+#camera button:disabled{opacity:.5}
+#camera #homeView{width:5em;font-size:.95em}
+#camera output{font:600 .95em monospace}
 #tip{align-self:center;justify-content:center;min-height:2.2em;color:#c9d6f3;font-size:.88em;letter-spacing:.05em;text-shadow:1px 2px 2px #030618,-1px -1px 2px #030618;gap:.5em;padding:0 .85em;background:#070e23b3;border-radius:5px}
 #tip b{color:var(--mint)}
 #tip.error{color:#ff9187}
@@ -167,6 +175,7 @@ footer{padding:.32em 2vw .7em}
 <div class="stat"><canvas data-icon="alien"></canvas><span class="waveLabel">WAVE</span><span class="num"><span id="wave">01</span><small> / 05</small></span></div>
 </div>
 <div class="tools">
+<button class="hudButton" id="viewMode" title="3Dに切り替え" aria-label="3D表示" aria-pressed="false">3D</button>
 <button class="hudButton" id="voiceToggle" title="英語で音声操作" aria-label="音声操作" aria-expanded="false" aria-controls="radio">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg>
 <span>音声操作</span></button>
@@ -214,7 +223,15 @@ footer{padding:.32em 2vw .7em}
     <small>緑のランプが点いたら、例文のように位置と番号まで続けて話してください。速度は「Double speed」でも指定できます。文字入力では「Gun A1」も使えます。認識方式を変更するとマイクは停止します。</small>
   </div>
 </section>
-<div id="field"><canvas id="board" aria-label="A1〜E4の空きマスを選んでタワーを配置"></canvas></div>
+<div id="field">
+  <canvas id="depth" hidden aria-hidden="true"></canvas>
+  <canvas id="board" aria-label="A1〜E4の空きマスを選んでタワーを配置"></canvas>
+  <div id="camera" hidden role="group" aria-label="3Dの視点">
+    <button id="zoomOut" aria-label="縮小">−</button>
+    <button id="homeView" title="視点をリセット" aria-label="視点をリセット">↺ <output>100%</output></button>
+    <button id="zoomIn" aria-label="拡大">＋</button>
+  </div>
+</div>
 <div id="tip" role="status"></div>
 <footer>
 <div class="dock">
@@ -236,6 +253,8 @@ footer{padding:.32em 2vw .7em}
 </section></div>
 </main>
 <script src="local-voice.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="board-3d.js"></script>
 <script>
 'use strict';
 const $=s=>document.querySelector(s);
@@ -611,12 +630,35 @@ let portrait,g,hover=null,selected=null,choice=0,life=10,money=150,wave=0,speed=
 let running=false,modal='',elapsed=0,spawned=0,kills=0,clock=0,flashUntil=0;
 const enemies=[],effects=[];
 const board=$('#board');
+let view3D=null,in3D=false;
+$('#viewMode').onclick=()=>{
+  if(!view3D){
+    try{view3D=createBoard3D($('#depth'),board)}
+    catch(error){console.error(error);notify('3Dを初期化できません。WebGLを確認してください。',true,3500);return}
+  }
+  in3D=!in3D;
+  view3D.release();
+  $('#depth').hidden=$('#camera').hidden=!in3D;
+  $('#viewMode').setAttribute('aria-pressed',in3D);
+  $('#viewMode').textContent=in3D?'2D':'3D';
+  $('#viewMode').title=(in3D?'2D':'3D')+'に切り替え';
+  resize();
+  if(in3D)notify('ドラッグで回転 ・ ホイールやピンチでズーム',false,3000);
+  else{flashUntil=0;tip()}
+};
 let tagY,tagWidth,tagHeight,tagFont,slotFont;
 function resize(){
   document.documentElement.style.setProperty('--radio-offset',radio.hidden?'0px':radio.getBoundingClientRect().bottom+'px');
   scenery();
   const {width:w,height:h}=$('#field').getBoundingClientRect();
   portrait=h/w>1.15;
+  if(in3D){
+    hover=null;
+    board.style.width=w+'px';board.style.height=h+'px';
+    g=context(board,w,h,Math.min(2,devicePixelRatio));
+    view3D.resize(w,h,portrait);
+    draw();return;
+  }
   const bw=portrait?H:W,bh=portrait?W:H;
   const scale=Math.min(w/bw,h/bh);
   // Keep IDs legible when the board is scaled down on a phone.
@@ -676,6 +718,7 @@ function drawTower(s,t,ghost=false){
   })
 }
 function draw(){
+  if(in3D){view3D.draw(g);return}
   g.clearRect(0,0,W,H);g.drawImage(base,0,0,W,H);
   for(const s of segments){
     for(const d of s.arrows){
@@ -922,7 +965,7 @@ function laser(s,target,r,damage){
     e.slow=Math.max(e.slow,2.4+s.tower.level*.35);
     hit(e,damage);
   }
-  effect('laser',s.x,s.y,types[2].color,.23,{level:s.tower.level,tx:s.x+ux*r,ty:s.y+uy*r,contacts});
+  effect('laser',s.x,s.y,types[2].color,.23,{level:s.tower.level,tx:s.x+ux*r,ty:s.y+uy*r,contacts,target});
   beep(960,.19,'triangle',240,.054);
 }
 function fire(s,dt){
@@ -935,6 +978,7 @@ function fire(s,dt){
   if(!target)return;
   const dx=target.x-s.x,dy=target.y-s.y;
   t.aim=Math.atan2(dy,dx);
+  t.aimPoint={x:target.x,y:target.y};
   t.cooldown=k.delay;
   const damage=round(k.damage*damageScale[t.level-1]);
   if(t.id===2)return laser(s,target,r,damage);
@@ -1091,11 +1135,11 @@ function lookup(event){
   return nearest;
 }
 board.onpointermove=e=>{
-  if(e.pointerType==='touch')return;
+  if(in3D||e.pointerType==='touch')return;
   hover=lookup(e);board.style.cursor=hover?'pointer':'';
 };
 board.onpointerleave=()=>hover=null;
-board.onclick=e=>place(lookup(e));
+board.onclick=e=>{if(!in3D)place(lookup(e))};
 $('#unselect').onclick=()=>place(null);
 $('#upgrade').onclick=()=>{
   const error=towerAction(selected,'upgrade');
@@ -1427,7 +1471,8 @@ function showModal(kind){
   $('#message').innerHTML=kind==='help'?
     '<p>赤いゲートから来る敵を倒し、青いコアを全5ウェーブ守ろう。ライフが0になると敗北です。</p>'+
     types.map(k=>'<div class="helpRow"><canvas></canvas><div>'+k.name+'<small>'+k.desc+'</small></div></div>').join('')+
-    '<p>入口から順にヘキサはA〜E、各ヘキサの空きマスは1〜4です。下のタワーを選び、配置先の番号を押したら「WAVE 開始」。設置済みのタワーか番号を押すと強化・売却できます。</p>':
+    '<p>入口から順にヘキサはA〜E、各ヘキサの空きマスは1〜4です。下のタワーを選び、配置先の番号を押したら「WAVE 開始」。設置済みのタワーか番号を押すと強化・売却できます。</p>'+
+    '<p>3Dではドラッグで回転、ホイールやピンチで拡大・縮小。右ドラッグか2本指で移動し、倍率表示で視点を戻せます。</p>':
     '<p>WAVE '+(wave+1)+' / 5　　撃破 '+kills+' 体　　ライフ '+life+'</p>';
   document.querySelectorAll('.helpRow canvas').forEach((c,id)=>paintArt(c,id));
   $('#reset').hidden=kind!=='pause';overlay.hidden=false;
