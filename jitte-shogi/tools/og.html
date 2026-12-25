@@ -1,0 +1,13 @@
+<!DOCTYPE html><meta charset="utf-8">
+<!-- 共有カードの元。1200x630 で撮って ../og.png にする（tools/README.md） -->
+<style>
+body{margin:0;width:1200px;height:630px;background:#12263a;color:#f1ead9;display:grid;grid-template-columns:560px 1fr;font-family:"Hiragino Mincho ProN",serif;overflow:hidden}
+.t{padding:62px 0 0 60px}h1{font-size:112px;line-height:1.1;margin:0;font-weight:700;letter-spacing:.02em}
+.p{font-size:46px;line-height:1.5;white-space:nowrap;margin:26px 0 0;font-weight:600}.p b{color:#ff7257}
+.g{display:grid;grid-template-columns:repeat(10,1fr);grid-template-rows:repeat(10,1fr);gap:7px;padding:35px 44px 35px 10px}
+.g i{font-style:normal;display:flex;align-items:center;justify-content:center;padding-top:5px;font-weight:700;font-size:27px;background:#274259;color:#8ea6b8;clip-path:polygon(50% 0,86% 16%,100% 100%,0 100%,14% 16%)}
+.g .w{background:#e2553d;color:#fff6e6}
+</style>
+<div class="t"><h1>十手将棋</h1><p class="p">江戸の名局を<br><b>10手だけ</b>預かる。<br>残りは弱いAI100組。<br>何組、勝てる？</p></div>
+<div class="g" id="g"></div>
+<script>g.innerHTML=Array.from({length:100},(_,i)=>i===56?'<i class="w">勝</i>':'<i>負</i>').join('')</script>
