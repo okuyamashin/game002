@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>十手将棋 — 名局を10手だけ預かる</title>
+<meta name="description" content="天野宗歩ら江戸時代の棋士が勝った将棋を途中から10手だけ指し、続きを100組のAIに託して勝率を見る将棋。">
+<style>
+:root{color-scheme:dark;--bg:#12263a;--deep:#0c1b2a;--ink:#f1ead9;--dim:#a9b6c0;--line:#33506a;--shu:#e2553d;--wood:#d9b272;--grid:#6b4a22;--koma:#f3dcaa}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+h1,h2,.big,.koma{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
+main{max-width:1040px;margin:0 auto;padding:20px 16px 48px;display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:32px;align-items:start}
+header{max-width:1040px;margin:0 auto;padding:20px 16px 0;display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+h1{font-size:1.9rem;margin:0;letter-spacing:.1em}
+header p{margin:0;color:var(--dim)}
+a{color:var(--dim)}
+#board{display:grid;grid-template-columns:repeat(9,1fr);background:var(--wood);border:2px solid var(--grid);border-radius:3px;aspect-ratio:10/11}
+.sq{appearance:none;border:0;border-right:1px solid var(--grid);border-bottom:1px solid var(--grid);background:none;padding:0;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;font:inherit;color:#22160a}
+.sq:nth-child(9n){border-right:0}.sq:nth-child(n+73){border-bottom:0}
+.sq.last{background:#e8c98f}.sq.sel{background:#f6e3a5}
+.sq.can{cursor:pointer;background:radial-gradient(circle,#2f6f8f 0 17%,transparent 19%)}
+.sq.can .koma{box-shadow:none;outline:3px solid #2f6f8f}
+.sq.mine{cursor:pointer}
+button:focus-visible{outline:3px solid #7cc4e6;outline-offset:-3px}
+.koma{display:flex;align-items:center;justify-content:center;width:84%;height:88%;background:var(--koma);clip-path:polygon(50% 0,86% 16%,100% 100%,0 100%,14% 16%);font-size:clamp(15px,4.4vw,29px);font-weight:700;line-height:1;padding-top:8%;color:#22160a}
+.gote .koma{transform:rotate(180deg)}
+.koma.pro{color:#b3261e}
+.hand{display:flex;align-items:center;gap:6px;min-height:50px;padding:4px 0;flex-wrap:wrap}
+.hand b{font-weight:600;font-size:.88rem;margin-right:6px}
+.hp{appearance:none;border:0;background:none;padding:2px;display:flex;align-items:center;gap:2px;font:inherit;color:var(--ink);border-radius:4px}
+.hp .koma{width:32px;height:36px;font-size:19px}
+.hp.mine{cursor:pointer}.hp.sel{background:#3f6583}
+.side h2{font-size:1.45rem;line-height:1.45;margin:0 0 10px}
+.side p{margin:0 0 14px}.dim{color:var(--dim);font-size:.9rem}
+.pips{display:flex;gap:5px;margin:0 0 16px}.pips i{flex:1;height:8px;background:var(--line);border-radius:1px}.pips i.on{background:var(--shu)}
+.btn{display:block;width:100%;text-align:left;margin:0 0 10px;padding:12px 16px;font:inherit;color:var(--ink);background:var(--deep);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.btn:hover{border-color:var(--ink)}.btn small{display:block;color:var(--dim)}
+.btn.go{background:var(--shu);border-color:var(--shu);color:#1b0a06;font-weight:700;text-align:center}
+#grid{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin:0 0 12px}
+#grid i{aspect-ratio:1;border:1px solid var(--line);border-radius:3px;display:flex;align-items:center;justify-content:center;font:700 clamp(11px,2.6vw,15px)/1 "Hiragino Mincho ProN",serif}
+#grid button{appearance:none;padding:0;cursor:pointer;aspect-ratio:1;border:1px solid var(--line);border-radius:3px;font:700 clamp(11px,2.6vw,15px)/1 "Hiragino Mincho ProN",serif}#grid button:hover{outline:2px solid var(--ink)}
+#graph{display:block;width:100%;height:110px;background:var(--deep);cursor:pointer}
+#seek{width:100%;accent-color:var(--shu);margin:6px 0 10px}.ctl{display:flex;gap:6px;margin:0 0 14px}.ctl .btn{text-align:center;margin:0;padding:10px 4px}
+#grid .w{background:var(--shu);border-color:var(--shu);color:#1b0a06}#grid .l{background:var(--deep);color:var(--dim)}#grid .d{background:var(--line)}
+.big{font-size:3.6rem;line-height:1.1;font-variant-numeric:tabular-nums}.big small{font-size:1.3rem}
+.cmp{display:grid;grid-template-columns:auto 1fr 3em;gap:8px 12px;align-items:center;margin:0 0 16px;font-size:.92rem}
+.cmp span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:12px;background:var(--deep)}.bar i{display:block;height:100%;background:#6f93ad}.bar.me i{background:var(--shu)}
+dialog{background:var(--deep);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:20px}
+dialog::backdrop{background:rgba(5,12,20,.6)}
+#list{width:min(720px,94vw);max-height:86vh;padding:0 20px 20px}
+#list h2{font-size:1.25rem;margin:0}#list h3{font-size:.95rem;margin:18px 0 8px}
+.lh{position:sticky;top:0;background:var(--deep);display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+#list .rows .btn{display:block;width:100%;margin:0;padding:8px 12px;background:var(--bg)}#list .btn[aria-current]{border-color:var(--shu)}
+.lv{display:inline-block;padding:1px 10px;border-radius:3px;font-size:.85rem;font-weight:700;color:#0c1b2a;background:#8fc7a4}.lv1{background:#e3c27a}.lv2{background:var(--shu)}
+#pro .btn,.lh .btn{display:inline-block;width:auto;margin:0 6px 0 0}
+@media(max-width:800px){main{grid-template-columns:minmax(0,1fr);gap:16px;padding-top:12px}h1{font-size:1.5rem}.sq .koma{font-size:clamp(15px,5.6vw,29px)}
+.replay main>section:first-child{width:min(100%,46vh);margin:0 auto}.replay .sq .koma{font-size:min(5.6vw,2.7vh)}}
+</style>
+</head>
+<body>
+<header><h1>十手将棋</h1><p>名局を10手だけ預かる</p></header>
+<main>
+  <section aria-label="将棋盤">
+    <div class="hand" id="h1"></div>
+    <div id="board"></div>
+    <div class="hand" id="h0"></div>
+  </section>
+  <section class="side" id="side" aria-live="polite"></section>
+</main>
+<dialog id="list" aria-label="対局の一覧"></dialog>
+<dialog id="pro"><p>成りますか？</p><button class="btn" value="1">成る</button><button class="btn" value="0">成らない</button></dialog>
+<script src="engine.js?v=4"></script>
+<script src="kifu.js?v=4"></script>
+<script>
+'use strict';
+const S = Shogi, $ = id => document.getElementById(id);
+const GLYPH = S.NAME.slice(); GLYPH[10] = '杏'; GLYPH[11] = '圭'; GLYPH[12] = '全';
+const POOLS = {
+  novice:   { name: 'ド素人100組', note: '返しを見ずに指し、1手詰もよく見逃す' },
+  beginner: { name: '初級者100組', note: '駒の損得と1手詰は分かる' },
+  club:     { name: '中級者100組', note: '相手の返しまで読む。少し時間がかかる' },
+};
+let G, START; // 預かっている対局と、預かるまでの手
+let moves, pos, left, sel, targets, phase, run = 0, results = {};
+let workers = [], timers = [], games = {}, seeds = {};
+
+const later = (f, ms) => { const r = run; timers.push(setTimeout(() => { if (r === run) f(); }, ms)); };
+function stopAll() { run++; workers.forEach(w => w.terminate()); workers = []; timers.forEach(clearTimeout); timers = []; }
+function worker(onmsg) {
+  const w = new Worker('worker.js?v=4'), r = run;
+  w.onmessage = e => { if (r === run) onmsg(e.data, w); };
+  w.onerror = () => { if (r === run) fail(); };
+  workers.push(w); return w;
+}
+function fail() { stopAll(); phase = 'error'; side('<h2>AIを動かせませんでした</h2><p>ファイルを直接開いていると動きません。ウェブサーバー経由で開いてください。</p>'); }
+const side = h => { document.body.classList.toggle('replay', phase === 'replay'); $('side').innerHTML = h; };
+const build = ms => S.setup(G, ms);
+const setGame = g => { G = g; START = S.gameMoves(g, g.start); };
+// 後手・上手を持つ対局は盤を回しているので、マスの呼び名と▲△は元の向きに戻す
+const sqName = (s, d) => { const t = G.flip ? 142 - s : s; return d[S.F[t]] + '〇一二三四五六七八九'[S.R[t]]; };
+const mark = side => (side > 0) !== !!G.flip ? '▲' : '△';
+function era(y) {
+  if (!y) return '年代不詳';
+  const [n, b] = y <= 1830 ? ['文政', 1817] : y <= 1844 ? ['天保', 1829] : y <= 1847 ? ['弘化', 1843] : y <= 1854 ? ['嘉永', 1847] : ['安政', 1853];
+  return `${n}${y - b === 1 ? '元' : y - b}年`;
+}
+const teai = g => g.off ? g.off + '落ち' : '平手';
+// 難易度: 本譜どおり10手ずつ進めた局面から100局託したときの勝率（3種類のAIの平均）
+const par = g => Math.round((g.ref.novice[1] + g.ref.beginner[1] + g.ref.club[1]) / 3);
+const LV = [['やさしい', 57], ['ふつう', 48], ['難しい', 0]];
+const lvOf = g => LV.findIndex(l => par(g) >= l[1]);
+const lvTag = g => `<span class="lv lv${lvOf(g)}">${LV[lvOf(g)][0]}</span>`;
+let best = {}; try { best = JSON.parse(localStorage.getItem('jitte-best')) || {}; } catch {}
+function another() { let g; do g = KIFU[Math.random() * KIFU.length | 0]; while (g === G && KIFU.length > 1); setGame(g); intro(); }
+function openList() {
+  const row = g => `<button class="btn" data-id="${g.id}"${g === G ? ' aria-current="true"' : ''}>${g.me}<small>対 ${g.foe}</small><small>${g.year ? g.year + '年' : era(0)}・${teai(g)}</small><small>本譜なら${par(g)}勝${best[g.id] != null ? '・<b>あなた' + best[g.id] + '勝</b>' : ''}</small></button>`;
+  const sec = (l, i) => { const a = KIFU.filter(g => lvOf(g) === i).sort((x, y) => par(y) - par(x)); return `<h3>${lvTag(a[0])}　${a.length}局</h3><div class="rows">${a.map(row).join('')}</div>`; };
+  $('list').innerHTML = `<div class="lh"><h2>どの将棋を預かりますか</h2><button class="btn" id="lx">閉じる</button></div><p class="dim" style="margin:12px 0 0">上の名前があなたの側で、実際にその将棋を勝った人です。「本譜なら○勝」は、実戦と同じ手順で10手進めてからAIに100局託した平均です。</p>${LV.map(sec).join('')}`;
+  $('lx').onclick = () => $('list').close();
+  $('list').querySelectorAll('[data-id]').forEach(b => { b.onclick = () => { $('list').close(); setGame(KIFU.find(g => g.id === +b.dataset.id)); intro(); }; });
+  $('list').showModal();
+  const c = $('list').querySelector('[aria-current]'); if (c) c.scrollIntoView({ block: 'center' });
+}
+const moreButtons = '<button class="btn" id="an">別の将棋にする<small>おまかせで1局選びます</small></button><button class="btn" id="ls">一覧から選ぶ</button>';
+const wireMore = () => { $('an').onclick = another; $('ls').onclick = openList; };
+
+function koma(a) { return `<span class="koma${a > 8 ? ' pro' : ''}">${GLYPH[a]}</span>`; }
+function draw(p, last) {
+  const live = phase === 'you';
+  $('board').innerHTML = S.SQS.map(s => {
+    const v = p.b[s], a = Math.abs(v), c = ['sq'];
+    if (v < 0) c.push('gote');
+    if (last && S.to(last) === s) c.push('last');
+    if (live && v > 0) c.push('mine');
+    if (live && sel && sel.sq === s) c.push('sel');
+    if (live && targets.has(s)) c.push('can');
+    const nm = `${sqName(s, '0123456789')}${v ? (v > 0 ? ' 自分の' : ' 相手の') + S.NAME[a] : ''}${targets.has(s) ? ' 移動できる' : ''}`;
+    return `<button class="${c.join(' ')}" data-s="${s}" aria-label="${nm}">${v ? koma(a) : ''}</button>`;
+  }).join('');
+  [0, 1].forEach(i => {
+    let h = `<b>${i ? mark(-1) + ' ' + G.foe + '（AI）' : mark(1) + ' ' + G.me + '（あなた）'}</b>`;
+    for (let d = 7; d; d--) if (p.h[i][d]) h += `<button class="hp${i ? ' gote' : live ? ' mine' : ''}${live && !i && sel && sel.drop === d ? ' sel' : ''}" ${i ? 'disabled' : `data-d="${d}"`} aria-label="持ち駒 ${S.NAME[d]} ${p.h[i][d]}枚">${koma(d)}${p.h[i][d] > 1 ? p.h[i][d] : ''}</button>`;
+    $('h' + i).innerHTML = h;
+  });
+}
+const redraw = () => draw(pos, moves[moves.length - 1]);
+
+function intro() {
+  stopAll(); phase = 'intro'; moves = START.slice(); pos = build(moves); sel = null; targets = new Map(); results = {}; games = {}; seeds = {};
+  history.replaceState(null, '', location.pathname);
+  redraw();
+  side(`<p style="margin:0 0 6px">${lvTag(G)}　<span class="dim">本譜どおりなら平均 ${par(G)} 勝</span></p>
+  <h2>${era(G.year)}、${G.me}の将棋を<br>途中から預かってください</h2>
+  <p>${G.year ? G.year + '年、' : ''}${G.foe}との一局の${G.start}手目。${G.off ? `${G.flip ? G.me + 'が' : '格上の' + G.foe + 'が'}${{ 香: '左の香', 角: '角', 飛: '飛車', 飛香: '飛車と左の香' }[G.off]}を落として指しています。` : ''}実戦では、ここから<b>${G.me}が勝ちました</b>。</p>
+  <p>あなたは${G.me}の側で<b>10手だけ</b>指します。続きは100組のAIが終局まで指し、何組が勝てるかがあなたの成績です。</p>
+  <p class="dim">託す相手は強くありません。最善手よりも、誰が指しても勝てる形を残すのがコツです。</p>
+  <button class="btn go" id="go">10手預かる</button>${moreButtons}`); wireMore();
+  $('go').onclick = () => { left = 10; yourTurn(); };
+}
+function status(t, d) {
+  side(`<h2>${t}</h2><div class="pips" aria-label="残り${left}手">${Array.from({ length: 10 }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('')}</div>
+  <p>${d}</p><button class="btn" id="re">最初の局面からやり直す</button>`);
+  $('re').onclick = intro;
+}
+let legal = [];
+function yourTurn() {
+  legal = pos.legal(true);
+  if (!legal.length) return finished(false);
+  phase = 'you'; sel = null; targets = new Map(); redraw();
+  status(`あなたの番　残り${left}手`, pos.inCheck(1) ? '王手がかかっています。' : '動かす駒を選び、行き先を選んでください。');
+}
+function select(x) {
+  const same = sel && sel.sq === x.sq && sel.drop === x.drop;
+  sel = same ? null : x; targets = new Map();
+  if (sel) legal.filter(m => x.drop ? S.drop(m) === x.drop : !S.drop(m) && S.from(m) === x.sq)
+    .forEach(m => { const t = S.to(m); targets.set(t, [...(targets.get(t) || []), m]); });
+  redraw();
+}
+document.querySelector('main').addEventListener('click', e => {
+  if (phase !== 'you') return;
+  const b = e.target.closest('[data-s],[data-d]'); if (!b) return;
+  if (b.dataset.d) return select({ drop: +b.dataset.d });
+  const s = +b.dataset.s, ms = targets.get(s);
+  if (ms) return ms.length > 1 ? askPro(ms) : play(ms[0]);
+  if (pos.b[s] > 0) select({ sq: s }); else if (sel) { sel = null; targets = new Map(); redraw(); }
+});
+function askPro(ms) {
+  const d = $('pro');
+  d.querySelectorAll('button').forEach(b => { b.onclick = () => { d.close(); play(ms.find(m => S.pro(m) === +b.value)); }; });
+  d.showModal();
+}
+function play(m) {
+  pos.make(m); moves.push(m); left--; phase = 'ai'; sel = null; targets = new Map(); redraw();
+  if (!pos.hasLegal()) return finished(true);
+  status(`相手が考えています　残り${left}手`, '&nbsp;');
+  const t0 = Date.now();
+  if (!workers.length) worker(d => later(() => reply(d.move), Math.max(0, 450 - (Date.now() - workers[0].t0))));
+  workers[0].t0 = t0;
+  workers[0].postMessage({ type: 'think', g: { off: G.off, flip: G.flip }, moves, seed: Math.random() * 2 ** 31 | 0 });
+}
+function reply(m) {
+  if (!m) return finished(true);
+  pos.make(m); moves.push(m);
+  if (left) yourTurn(); else if (!pos.hasLegal()) finished(false); else { phase = 'choose'; redraw(); choose(); }
+}
+function finished(win) {
+  phase = 'end'; redraw();
+  side(`<h2>${win ? '託すまでもなく、詰みました' : '10手もたずに詰まされました'}</h2><p>${win ? G.me + 'もびっくりの早技です。' : '次は玉のまわりを固めてみてください。'}</p><button class="btn go" id="re">同じ将棋をもう一度</button>${moreButtons}`); wireMore();
+  $('re').onclick = intro;
+}
+function poolButtons() {
+  return Object.entries(POOLS).filter(([k]) => !(k in results)).map(([k, p]) => `<button class="btn" data-pool="${k}">${p.name}に託す<small>${p.note}</small></button>`).join('');
+}
+const wirePools = () => document.querySelectorAll('[data-pool]').forEach(b => { b.onclick = () => entrust(b.dataset.pool); });
+function choose() { side(`<h2>10手指し終えました。<br>誰に託しますか？</h2>${poolButtons()}`); wirePools(); }
+
+function entrust(level, fixed) {
+  stopAll(); phase = 'run'; redraw();
+  const P = POOLS[level], N = 100, queue = [], seed = fixed || 1 + (Math.random() * 2 ** 30 | 0), list = games[level] = [];
+  seeds[level] = seed;
+  history.replaceState(null, '', '#' + [G.id, moves.slice(G.start).map(S.usi).join('.'), level, seed].join('/'));
+  let sent = 0, shown = 0, win = 0, draws = 0, latest = null;
+  side(`<h2>${P.name}が対局中</h2><div id="grid">${'<i></i>'.repeat(N)}</div><p><span class="big" id="num">0</span> 勝 / <span id="cnt">0</span>局</p><p class="dim" id="live">盤には、終わった対局の1つを早送りで映します。</p>`);
+  $('side').setAttribute('aria-live', 'off');
+  const cells = $('grid').children;
+  const next = w => { if (sent < N) w.postMessage({ type: 'play', g: { off: G.off, flip: G.flip }, id: sent, moves, level, seed: seed + sent++ }); };
+  const n = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
+  for (let i = 0; i < n; i++) next(worker((d, w) => { list[d.id] = d; queue.push(d); next(w); }));
+  const reveal = () => {
+    const d = queue.shift();
+    if (d) {
+      const c = cells[d.id]; shown++;
+      if (d.winner > 0) { win++; c.className = 'w'; c.textContent = '勝'; }
+      else if (d.winner < 0) { c.className = 'l'; c.textContent = '負'; }
+      else { draws++; c.className = 'd'; c.textContent = '分'; }
+      latest = { ...d, no: d.id + 1 };
+      $('num').textContent = win; $('cnt').textContent = shown;
+    }
+    if (shown === N) return later(() => result(level, win, draws), 900);
+    later(reveal, shown > 90 ? 260 : 70);
+  };
+  reveal();
+  const film = () => {
+    if (phase !== 'run') return;
+    if (!latest) return later(film, 60);
+    const g = latest, p = build(moves); let i = 0;
+    $('live').textContent = `盤は第${g.no}局の早送り（${g.moves.length}手で${g.winner > 0 ? '勝ち' : g.winner ? '負け' : '引き分け'}）`;
+    const tick = () => {
+      if (phase !== 'run') return;
+      if (i >= g.moves.length) return later(film, 350);
+      const m = g.moves[i++]; p.make(m); draw(p, m); later(tick, 28);
+    };
+    tick();
+  };
+  film();
+}
+function result(level, win, draws) {
+  stopAll(); phase = 'result'; results[level] = win; redraw();
+  if (!(best[G.id] >= win)) { best[G.id] = win; try { localStorage.setItem('jitte-best', JSON.stringify(best)); } catch {} }
+  $('side').setAttribute('aria-live', 'polite');
+  const P = POOLS[level], ref = G.ref[level], up = win - ref[1];
+  const say = up >= 10 ? '本譜を超える、いい形を残しました。' : up > -10 ? '本譜と互角の10手でした。' : up > -30 ? '本譜には届きませんでした。' : '託された側には、つらい将棋でした。';
+  const row = (n, v, me) => `<span>${n}</span><span class="bar${me ? ' me' : ''}"><i style="width:${v}%"></i></span><span>${v}%</span>`;
+  const others = Object.entries(results).filter(([k]) => k !== level).map(([k, v]) => `${POOLS[k].name}では${v}勝`).join('、');
+  side(`<p class="dim" style="margin:0">${P.name}に託した結果</p><p class="big">${win}<small> 勝 ${100 - win - draws} 敗${draws ? ` ${draws} 分` : ''}</small></p><h2>${say}</h2>
+  <div class="cmp">${row('あなたの10手', win, 1)}${row('本譜の10手', ref[1])}${row('10手もAI任せ', ref[0])}</div>
+  <p class="dim">${others ? `同じ局面を託した${others}。` : ''}100局の勝率は運だけで±10%ほど動きます。</p>
+  <p style="margin:0 0 8px"><b>マスを押すと、その対局を見られます</b></p>
+  <div id="grid">${games[level].map((g, i) => `<button class="${g.winner > 0 ? 'w' : g.winner ? 'l' : 'd'}" data-g="${i}" aria-label="第${i + 1}局 ${g.winner > 0 ? '勝ち' : g.winner ? '負け' : '引き分け'}">${g.winner > 0 ? '勝' : g.winner ? '負' : '分'}</button>`).join('')}</div>
+  ${poolButtons()}<button class="btn go" id="re">同じ将棋をもう一度</button>${moreButtons}`); wireMore();
+  $('re').onclick = intro; wirePools();
+  document.querySelectorAll('[data-g]').forEach(b => { b.onclick = () => replay(level, +b.dataset.g, () => result(level, win, draws)); });
+}
+
+const ZEN = '０１２３４５６７８９';
+function moveName(p, m) { // p は指す前の局面
+  const t = S.to(m), d = S.drop(m);
+  return mark(p.side) + sqName(t, ZEN) + S.NAME[d || Math.abs(p.b[S.from(m)])] + (d ? '打' : S.pro(m) ? '成' : '');
+}
+function replay(level, i, back) {
+  stopAll(); phase = 'replay';
+  const g = games[level][i], n = g.moves.length, base = moves.length, p = build(moves), names = [], v = [S.score(p)];
+  g.moves.forEach(m => { names.push(moveName(p, m)); p.make(m); v.push(S.score(p)); });
+  // 勝った側が最後に不利から有利へ変わった手 = 逆転の一手。その直前の相手の手が敗着のことが多い
+  let story = '手数が長くなりすぎたか、同じ局面の繰り返しで引き分けになりました。', turn = -1;
+  if (g.winner) {
+    for (let j = n - 1; j >= 0; j--) if (v[j] * g.winner <= 0) { turn = j; break; }
+    const who = g.winner > 0 ? 'あなた側' : '相手側', no = j => `${base + j + 1}手目 ${names[j]}`;
+    story = turn < 0 ? `${who}が最初から最後まで優勢のまま、${no(n - 1)}で詰ませました。`
+      : turn === n - 1 ? `${who}は最後まで不利でしたが、${no(n - 1)}で一発逆転。詰みが転がっていました。`
+      : `${no(turn)}で形勢が${who}に傾き、${no(n - 1)}で詰ませました。`;
+  }
+  const H = 110, W = 400, y = x => H / 2 - Math.max(-1, Math.min(1, x / 3000)) * (H / 2 - 4), x = j => n ? j / n * W : 0;
+  side(`<p class="dim" style="margin:0">${POOLS[level].name}　第${i + 1}局</p><h2>${g.winner > 0 ? '勝ち' : g.winner ? '負け' : '引き分け'}（託してから${n}手）</h2>
+  <p id="mv" style="min-height:1.7em;margin:0 0 6px"></p>
+  <div class="ctl"><button class="btn" id="pv">◀ 1手</button><button class="btn" id="pp">再生</button><button class="btn" id="nx">1手 ▶</button></div>
+  <svg id="graph" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="形勢グラフ。上があなた側有利">
+    <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#33506a" vector-effect="non-scaling-stroke"/>
+    <polyline points="${v.map((q, j) => x(j).toFixed(1) + ',' + y(q).toFixed(1)).join(' ')}" fill="none" stroke="#f1ead9" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    ${turn >= 0 ? `<line x1="${x(turn + 1)}" x2="${x(turn + 1)}" y1="0" y2="${H}" stroke="#e2553d" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>` : ''}
+    <line id="cur" y1="0" y2="${H}" stroke="#7cc4e6" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+  <input id="seek" type="range" min="0" max="${n}" value="0" aria-label="手数">
+  <p>${story}</p>
+  ${turn > 0 ? '<button class="btn" id="tn">逆転の場面へ<small>形勢が入れ替わる3手前から</small></button>' : ''}
+  <p class="dim">グラフは上があなた側有利、赤い点線が形勢の変わり目です。簡単な計算による目安です。</p>
+  <button class="btn" id="bk">100局の結果に戻る</button>`);
+  $('side').setAttribute('aria-live', 'off');
+  let at = 0, on = false, tm = 0;
+  const show = j => {
+    at = Math.max(0, Math.min(n, j));
+    draw(build(moves.concat(g.moves.slice(0, at))), at ? g.moves[at - 1] : moves[moves.length - 1]);
+    $('seek').value = at; $('cur').setAttribute('x1', x(at)); $('cur').setAttribute('x2', x(at));
+    $('mv').textContent = at ? `${base + at}手目 ${names[at - 1]}` : '託した局面';
+  };
+  const stop = () => { on = false; clearTimeout(tm); if ($('pp')) $('pp').textContent = '再生'; };
+  const step = () => { if (!on || phase !== 'replay') return; if (at >= n) return stop(); show(at + 1); tm = setTimeout(step, 650); timers.push(tm); };
+  const go = j => { stop(); show(j); };
+  $('pv').onclick = () => go(at - 1); $('nx').onclick = () => go(at + 1);
+  $('pp').onclick = () => { if (on) return stop(); if (at >= n) show(0); on = true; $('pp').textContent = '止める'; step(); };
+  $('seek').oninput = e => go(+e.target.value);
+  $('graph').onclick = e => { const r = $('graph').getBoundingClientRect(); go(Math.round((e.clientX - r.left) / r.width * n)); };
+  if ($('tn')) $('tn').onclick = () => go(turn - 3);
+  $('bk').onclick = back;
+  show(0);
+}
+// URL の # 以下に「対局番号/10手ずつの指し手/託した相手/乱数の種」があれば、同じ100局を再現する
+function restore() {
+  const h = decodeURIComponent(location.hash.slice(1)).split('/');
+  if (h.length === 3) h.unshift('10'); // 棋譜が1局だけだったころの URL
+  const [id, u, level, seed] = h, g = KIFU.find(g => g.id === +id);
+  if (!u || !g) return false;
+  setGame(g);
+  try {
+    const ms = u.split('.').map(S.fromUsi), p = build(START);
+    if (ms.length !== 20) return false;
+    for (const m of ms) { if (!p.legal(true).includes(m)) return false; p.make(m); }
+    moves = START.concat(ms); pos = p; left = 0;
+  } catch { return false; }
+  sel = null; targets = new Map(); phase = 'choose'; redraw();
+  if (POOLS[level] && +seed > 0) entrust(level, +seed); else choose();
+  return true;
+}
+targets = new Map();
+if (!restore()) another();
+</script>
+<footer style="max-width:1040px;margin:0 auto;padding:0 16px 24px;font-size:.85rem"><a href="../">← game002</a>　<span style="color:var(--dim)">棋譜の参照元: <a href="https://sazaemon0.hatenablog.com/archive/category/%E5%A4%A9%E9%87%8E%E5%AE%97%E6%AD%A9%E7%A0%94%E7%A9%B6">名将会ブログ「天野宗歩研究」</a>（指し手のみ使用）</span></footer>
+</body>
+</html>
