@@ -17,7 +17,7 @@
 - `node jitte-shogi/tools/build-kifu.js` は、棋譜が全手合法か確かめ、開始局面と基準の勝率を決めて `kifu.js` を書き出します (数分かかります)。
 - 棋譜の参照元は[名将会ブログ「天野宗歩研究」](https://sazaemon0.hatenablog.com/archive/category/%E5%A4%A9%E9%87%8E%E5%AE%97%E6%AD%A9%E7%A0%94%E7%A9%B6)です。使っているのは対局者・年・指し手だけです。
 
-[ゲームを開く](https://okuyamashin.github.io/game002/jitte-shogi/)
+[ゲームを開く](https://okuyamashin.github.io/game002/jitte-shogi/) · [くわしい説明](jitte-shogi/README.md)
 
 ### WIRE SLASH — 指でなぞって斬る (`slash/`)
 
