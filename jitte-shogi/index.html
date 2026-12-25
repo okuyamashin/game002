@@ -24,13 +24,18 @@ header{max-width:1040px;margin:0 auto;padding:20px 16px 0;display:flex;align-ite
 h1{font-size:1.9rem;margin:0;letter-spacing:.1em}
 header p{margin:0;color:var(--dim)}
 a{color:var(--dim)}
-#board{display:grid;grid-template-columns:repeat(9,1fr);background:var(--wood);border:2px solid var(--grid);border-radius:3px;aspect-ratio:10/11}
-.sq{appearance:none;border:0;border-right:1px solid var(--grid);border-bottom:1px solid var(--grid);background:none;padding:0;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;font:inherit;color:#22160a}
+#board{display:grid;grid-template:repeat(9,minmax(0,1fr))/repeat(9,minmax(0,1fr));background:var(--wood);border:2px solid var(--grid);border-radius:3px;aspect-ratio:10/11}
+#frame{display:grid;grid-template-columns:minmax(0,1fr) 1.7em;grid-template-rows:1.7em auto}
+#files{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));padding:0 2px}#ranks{display:grid;grid-template-rows:repeat(9,minmax(0,1fr));padding:2px 0}
+#files span,#ranks span{display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.1rem;line-height:1;color:var(--ink);border-radius:3px}
+#files .on,#ranks .on{background:#f6e3a5;color:#22160a}
+.sq{position:relative;appearance:none;border:0;border-right:1px solid var(--grid);border-bottom:1px solid var(--grid);background:none;padding:0;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;font:inherit;color:#22160a}
 .sq:nth-child(9n){border-right:0}.sq:nth-child(n+73){border-bottom:0}
 .sq.last{background:#e8c98f}.sq.sel{background:#f6e3a5}
 .sq.can{cursor:pointer;background:radial-gradient(circle,#2f6f8f 0 17%,transparent 19%)}
 .sq.can .koma{box-shadow:none;outline:3px solid #2f6f8f}
-.sq.mine{cursor:pointer}
+.sq.mine{cursor:pointer}.sq.aim{background:#9cc9dd}
+.no{position:absolute;top:1px;right:1px;min-width:1.35em;height:1.35em;border-radius:50%;background:#164e6b;color:#fff;font:700 clamp(12px,3vw,16px)/1.35 system-ui,sans-serif}
 button:focus-visible{outline:3px solid #7cc4e6;outline-offset:-3px}
 .koma{display:flex;align-items:center;justify-content:center;width:84%;height:88%;background:var(--koma);clip-path:polygon(50% 0,86% 16%,100% 100%,0 100%,14% 16%);font-size:clamp(15px,4.4vw,29px);font-weight:700;line-height:1;padding-top:8%;color:#22160a}
 .gote .koma{transform:rotate(180deg)}
@@ -74,15 +79,16 @@ dialog::backdrop{background:rgba(5,12,20,.6)}
 <main>
   <section aria-label="将棋盤">
     <div class="hand" id="h1"></div>
-    <div id="board"></div>
+    <div id="frame"><div id="files" aria-hidden="true"></div><span></span><div id="board"></div><div id="ranks" aria-hidden="true"></div></div>
     <div class="hand" id="h0"></div>
   </section>
   <section class="side" id="side" aria-live="polite"></section>
 </main>
 <dialog id="list" aria-label="対局の一覧"></dialog>
 <dialog id="pro"><p>成りますか？</p><button class="btn" value="1">成る</button><button class="btn" value="0">成らない</button></dialog>
-<script src="engine.js?v=4"></script>
-<script src="kifu.js?v=4"></script>
+<script src="engine.js?v=5"></script>
+<script src="voice.js?v=5"></script>
+<script src="kifu.js?v=5"></script>
 <script>
 'use strict';
 const S = Shogi, $ = id => document.getElementById(id);
@@ -97,9 +103,9 @@ let moves, pos, left, sel, targets, phase, run = 0, results = {};
 let workers = [], timers = [], games = {}, seeds = {};
 
 const later = (f, ms) => { const r = run; timers.push(setTimeout(() => { if (r === run) f(); }, ms)); };
-function stopAll() { run++; workers.forEach(w => w.terminate()); workers = []; timers.forEach(clearTimeout); timers = []; }
+function stopAll() { hush(); run++; workers.forEach(w => w.terminate()); workers = []; timers.forEach(clearTimeout); timers = []; }
 function worker(onmsg) {
-  const w = new Worker('worker.js?v=4'), r = run;
+  const w = new Worker('worker.js?v=5'), r = run;
   w.onmessage = e => { if (r === run) onmsg(e.data, w); };
   w.onerror = () => { if (r === run) fail(); };
   workers.push(w); return w;
@@ -138,7 +144,9 @@ const wireMore = () => { $('an').onclick = another; $('ls').onclick = openList; 
 
 function koma(a) { return `<span class="koma${a > 8 ? ' pro' : ''}">${GLYPH[a]}</span>`; }
 function draw(p, last) {
-  const live = phase === 'you';
+  const live = phase === 'you', aim = live && vox ? vox.to : 0, on = aim || (live && sel && sel.sq) || 0;
+  $('files').innerHTML = [9, 8, 7, 6, 5, 4, 3, 2, 1].map(f => `<span${on && S.F[on] === f ? ' class="on"' : ''}>${G.flip ? 10 - f : f}</span>`).join('');
+  $('ranks').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(r => `<span${on && S.R[on] === r ? ' class="on"' : ''}>${'〇一二三四五六七八九'[G.flip ? 10 - r : r]}</span>`).join('');
   $('board').innerHTML = S.SQS.map(s => {
     const v = p.b[s], a = Math.abs(v), c = ['sq'];
     if (v < 0) c.push('gote');
@@ -146,8 +154,10 @@ function draw(p, last) {
     if (live && v > 0) c.push('mine');
     if (live && sel && sel.sq === s) c.push('sel');
     if (live && targets.has(s)) c.push('can');
+    const no = live && vox ? vox.froms.indexOf(s) + 1 : 0;
+    if (aim === s) c.push('aim'); if (no) c.push('sel');
     const nm = `${sqName(s, '0123456789')}${v ? (v > 0 ? ' 自分の' : ' 相手の') + S.NAME[a] : ''}${targets.has(s) ? ' 移動できる' : ''}`;
-    return `<button class="${c.join(' ')}" data-s="${s}" aria-label="${nm}">${v ? koma(a) : ''}</button>`;
+    return `<button class="${c.join(' ')}" data-s="${s}" aria-label="${nm}">${v ? koma(a) : ''}${no && vox.froms.length > 1 ? `<span class="no">${no}</span>` : ''}</button>`;
   }).join('');
   [0, 1].forEach(i => {
     let h = `<b>${i ? mark(-1) + ' ' + G.foe + '（AI）' : mark(1) + ' ' + G.me + '（あなた）'}</b>`;
@@ -180,6 +190,7 @@ function yourTurn() {
   if (!legal.length) return finished(false);
   phase = 'you'; sel = null; targets = new Map(); redraw();
   status(`あなたの番　残り${left}手`, pos.inCheck(1) ? '王手がかかっています。' : '動かす駒を選び、行き先を選んでください。');
+  micButton();
 }
 function select(x) {
   const same = sel && sel.sq === x.sq && sel.drop === x.drop;
@@ -191,6 +202,11 @@ function select(x) {
 document.querySelector('main').addEventListener('click', e => {
   if (phase !== 'you') return;
   const b = e.target.closest('[data-s],[data-d]'); if (!b) return;
+  if (vox || listening) { // 声のやりとり中に盤を押したら、候補の駒ならそれを選び、ほかはタップ操作に切り替える
+    const o = vox && vox.q && vox.q.kind === 'which' && vox.q.opts.find(o => o.sq === +b.dataset.s);
+    if (o) return settle(o.moves);
+    hush(); yourTurn();
+  }
   if (b.dataset.d) return select({ drop: +b.dataset.d });
   const s = +b.dataset.s, ms = targets.get(s);
   if (ms) return ms.length > 1 ? askPro(ms) : play(ms[0]);
@@ -202,6 +218,7 @@ function askPro(ms) {
   d.showModal();
 }
 function play(m) {
+  hush();
   pos.make(m); moves.push(m); left--; phase = 'ai'; sel = null; targets = new Map(); redraw();
   if (!pos.hasLegal()) return finished(true);
   status(`相手が考えています　残り${left}手`, '&nbsp;');
@@ -214,6 +231,120 @@ function reply(m) {
   if (!m) return finished(true);
   pos.make(m); moves.push(m);
   if (left) yourTurn(); else if (!pos.hasLegal()) finished(false); else { phase = 'choose'; redraw(); choose(); }
+}
+// ---- 声で指す。読み解きは voice.js、ここは聞き取り・読み上げ・聞き返しの進行だけ ----
+const Rec = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+let vox = null, listening = false, talk = 0, rec = null, utter = null; // vox: { to, froms, q } 声で話題になっているマス
+function hush() { // 声のやりとりを打ち切る
+  talk++; vox = null; listening = false;
+  if (rec) { try { rec.abort(); } catch {} rec = null; }
+  if (window.speechSynthesis) speechSynthesis.cancel();
+}
+function speak(text) { // 読み終わるまで待つ。声が出ない環境でも止まらないように時間でも進める
+  return new Promise(done => {
+    if (!window.speechSynthesis) return setTimeout(done, 300);
+    speechSynthesis.cancel();
+    utter = new SpeechSynthesisUtterance(text); utter.lang = 'ja-JP'; utter.rate = 1.1;
+    utter.onend = utter.onerror = done;
+    speechSynthesis.speak(utter); setTimeout(done, 1500 + text.length * 260);
+  });
+}
+// 1回だけ聞く。cb(候補の文字列の配列 | null, エラー名)。hot を渡すと話している途中の文字も届く
+function listen(cb, hot) {
+  const id = talk; let over = false, tm = 0, heard = null;
+  const end = (t, err) => { if (over) return; over = true; clearTimeout(tm); if (id !== talk) return; listening = false; rec = null; cb(t, err); };
+  try {
+    if (rec) rec.abort();
+    const r = rec = new (Rec())();
+    r.lang = 'ja-JP'; r.maxAlternatives = 5; r.interimResults = !!hot;
+    r.onresult = e => {
+      const x = e.results[e.results.length - 1], t = Array.from(x, a => a.transcript);
+      if (hot && !over && id === talk) hot(t);
+      if (x.isFinal) { heard = t; end(t); }
+    };
+    r.onerror = e => end(null, e.error); r.onend = () => end(heard);
+    r.start(); listening = true;
+    if (!hot) tm = setTimeout(() => { try { r.abort(); } catch {} end(null); }, 9000);
+  } catch { end(null, 'start'); }
+}
+const micLabel = '🎤 声で指す<small>「７六歩」のように、筋・段・駒の順に</small>';
+function micButton(note) {
+  if (!Rec()) return;
+  $('re').insertAdjacentHTML('beforebegin', `${note ? `<p id="vn"><b>${note}</b></p>` : ''}<button class="btn" id="mic">${micLabel}</button><p class="dim">声の聞き取りはブラウザの機能を使います。音声がGoogleやAppleなどのサーバーに送られることがあります。</p>`);
+  $('mic').onclick = hearMove;
+}
+function giveUp(note, aloud) { hush(); yourTurn(); if ($('mic')) { $('vn')?.remove(); $('mic').insertAdjacentHTML('beforebegin', `<p id="vn"><b>${note}</b></p>`); } if (aloud) speak(aloud); }
+const micError = err => /not-allowed|service/.test(err) ? 'マイクを使えませんでした。ブラウザの設定でマイクを許可してください。' : err === 'audio-capture' ? 'マイクが見つかりません。' : err === 'network' ? '聞き取りのサーバーにつながりませんでした。' : '';
+function panel(title, body, btns) { // btns: [表示, 押したとき, 目立たせるか]
+  side(`<h2>${title}</h2>${body ? `<p>${body}</p>` : ''}${btns.map((b, i) => `<button class="btn${b[2] ? ' go' : ''}" data-v="${i}">${b[0]}</button>`).join('')}`);
+  document.querySelectorAll('[data-v]').forEach(b => { b.onclick = btns[+b.dataset.v][1]; });
+}
+const cancel = () => { hush(); yourTurn(); };
+function hearMove() {
+  hush(); sel = null; targets = new Map(); redraw();
+  panel('どうぞ', '「７六歩」のように話してください。「５二金右」「同じく銀」「３三角成」も分かります。', [['やめる', cancel]]);
+  listen((t, err) => {
+    if (!t) return giveUp(micError(err) || '声が聞き取れませんでした。もう一度押して話してください。');
+    heardMove(t);
+  });
+}
+const vctx = () => ({ pos, legal, flip: G.flip, last: moves.length ? S.to(moves[moves.length - 1]) : 0 });
+const kanji = (c, a) => ZEN[c[0]] + '〇一二三四五六七八九'[c[1]] + S.NAME[a];
+function heardMove(texts) {
+  const r = Voice.hear(texts, vctx()), gs = r.groups;
+  if (r.exact) return settle(Voice.filter(gs[0].moves, r.mods));
+  if (!gs.length) return r.illegal ? giveUp(`${kanji(r.illegal, r.illegal[2])}は指せません。`, Voice.readMove(r.illegal, r.illegal[2]) + 'は、指せません')
+    : giveUp(`「${esc(texts[0])}」が、どの手か分かりませんでした。`, 'どの手か分かりませんでした');
+  const opts = gs.map(g => ({ a: g.a, moves: Voice.filter(g.moves, r.mods), label: kanji(Voice.coord(g.to, G.flip), g.a), yomi: Voice.readMove(Voice.coord(g.to, G.flip), g.a) }));
+  question({ kind: 'guess', text: opts.map(o => o.label + 'ですか？').join(''), say: opts.map(o => o.yomi + 'ですか？').join(''), opts, heard: texts[0] });
+}
+const esc = t => t.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+// 1手に決まるまで聞き返し、決まったら読み上げてから指す
+function settle(ms) {
+  hush();
+  const q = Voice.ask(ms);
+  if (q.move) confirmMove(q.move); else question(q);
+}
+function question(q) {
+  const all = q.opts.flatMap(o => o.moves), tos = new Set(all.map(S.to)), id = talk;
+  vox = { q, to: tos.size === 1 ? S.to(all[0]) : 0, froms: q.kind === 'which' ? q.opts.map(o => o.sq) : [] };
+  if (q.kind === 'pro') vox.froms = [S.from(all[0])];
+  redraw();
+  const show = on => {
+    const what = q.kind === 'guess' ? `「${esc(q.heard)}」と聞こえました。` : kanji(Voice.coord(vox.to, G.flip), Voice.pieceOf(pos, all[0]));
+    const b = q.opts.map((o, i) => [`${q.kind === 'pro' || q.opts.length === 1 ? '' : i + 1 + '　'}${q.kind === 'guess' && q.opts.length === 1 ? 'はい、' : ''}${o.label || '盤の' + (i + 1) + '番'}`, () => settle(o.moves)]);
+    panel(q.text, what + (on ? '<br>🎤 聞いています' : ''), [...b, ...(on ? [] : [['🎤 声で答える', ask]]), ['ちがう手にする', cancel]]);
+  };
+  const ask = () => { if (id !== talk) return; listen(got); if (id === talk && vox) show(listening); };
+  const got = t => {
+    if (!t) return show(false); // 聞き取れなくてもボタンで答えられる
+    const r = Voice.hear(t, vctx()); // 手を言い直したらそちらを優先
+    if (r.exact) { hush(); return settle(Voice.filter(r.groups[0].moves, r.mods)); }
+    const a = Voice.answer(t, q);
+    if (a === 'no') return cancel();
+    if (a) return settle(a);
+    show(false);
+  };
+  show(false);
+  speak(q.say || q.text).then(ask);
+}
+function confirmMove(m) {
+  const id = talk, d = S.drop(m), a = Voice.pieceOf(pos, m), c = Voice.coord(S.to(m), G.flip);
+  const choice = legal.some(x => x !== m && S.from(x) === S.from(m) && S.to(x) === S.to(m) && S.drop(x) === d);
+  const tail = d ? [' 打', '、うつ'] : S.pro(m) ? [' 成', '、なり'] : choice ? [' 不成', '、ならず'] : ['', ''];
+  vox = { to: S.to(m), froms: d ? [] : [S.from(m)] }; redraw();
+  panel(kanji(c, a) + tail[0], 'この手を指します。違ったら「待った」と言うか、ボタンを押してください。', [['待った', cancel, 1], ['すぐ指す', () => play(m)]]);
+  speak(Voice.readMove(c, a) + tail[1]).then(() => {
+    if (id !== talk) return;
+    // 話し始めていたら、言い終わるまで少しだけ待つ
+    let tm = setTimeout(go, 1800), late = false;
+    timers.push(tm);
+    function go() { if (id === talk && phase === 'you') play(m); }
+    listen(() => {}, t => {
+      if (Voice.stop(t)) { clearTimeout(tm); cancel(); }
+      else if (!late) { late = true; clearTimeout(tm); tm = setTimeout(go, 1200); timers.push(tm); }
+    });
+  });
 }
 function finished(win) {
   phase = 'end'; redraw();
